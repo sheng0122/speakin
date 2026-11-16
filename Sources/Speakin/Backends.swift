@@ -243,7 +243,7 @@ enum Agent: String, CaseIterable {
     private var rpcID = 0
 
     /// 錄音一開始就叫，讓模型在你講話時先暖機
-    func prepare(model m: String, fresh: Bool = false) {
+    func prepare(model m: String, fresh: Bool = false, retry: Bool = true) {
         touch()
         let r = ruleOverride ?? (smooth ? Self.smoothRule : Self.rule)
         if proc?.isRunning == true, m == model, r == ruleUsed, turns < 40, !(fresh && turns > 0) { return }
@@ -295,7 +295,13 @@ enum Agent: String, CaseIterable {
                     "cwd": tmp.path, "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": true]], timeout: 15)
                 if self.thread == nil { self.kill(); return nil }
             }
-            return await self.ask("<逐字稿>好</逐字稿>", timeout: 30)
+            // 正常 3～6 秒會回；2026-11-13 有一次開起來就卡住，等滿 30 秒才貼原文。Claude 10 秒沒回就重開一次
+            let limit: Double = a == .claude ? 10 : 30, t0 = Date()
+            if let r = await self.ask("<逐字稿>好</逐字稿>", timeout: limit) { return r }
+            // 只有等到超時才重開；被關掉（取消、結束 App）或程式自己結束的不重開
+            guard a == .claude, retry, self.gen == g, Date().timeIntervalSince(t0) >= limit else { return nil }
+            self.prepare(model: m, fresh: true, retry: false)
+            return await self.warm?.value
         }
     }
 
