@@ -35,6 +35,7 @@ struct HistoryItem: Codable, Identifiable, Equatable, Rowable {
     var latency: Double   // 按結束到貼上
     var session: String?  // logs 底下這次錄音的資料夾，重播、重新辨識用
     var note: String?     // 出問題時給使用者看的一句話（潤稿沒回應、辨識失敗）
+    var voiced: Double?   // 錄音裡有聲音的秒數（扣掉停頓），算語速用；舊紀錄沒有
 }
 
 /// tap = 按一下開始、再按一下結束；hold = 按住講、放開結束；both = 按住講放開結束，點一下就免持、再點一下結束

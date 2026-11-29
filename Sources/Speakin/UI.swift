@@ -167,6 +167,10 @@ struct HomeView: View {
         let words = shown.reduce(0) { $0 + TextFix.wordCount($1.text) }
         let talk = shown.reduce(0) { $0 + $1.seconds }
         let zones = Zone.tally(shown)
+        // 語速 = 字數 ÷ 有聲音的時間；舊紀錄沒記有聲秒數，不算；不到 2 秒的錄音太短，不算
+        let paced = shown.filter { ($0.voiced ?? 0) >= 2 }
+        let voicedSec = paced.reduce(0) { $0 + ($1.voiced ?? 0) }
+        let pace = voicedSec > 0 ? Int((Double(paced.reduce(0) { $0 + TextFix.wordCount($1.text) }) / voicedSec * 60).rounded()) : 0
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .firstTextBaseline) {
@@ -186,6 +190,7 @@ struct HomeView: View {
                     Stat(title: "講了多久", value: Self.duration(talk))
                     // 打字速度用每分鐘 40 字估，跟 SayIt 一樣
                     Stat(title: "省下的打字時間", value: Self.duration(max(0, Double(words) / 40 * 60 - talk)), hint: "用打字每分鐘 40 字估算，扣掉講話的時間")
+                    Stat(title: "平均語速", value: pace > 0 ? "\(pace) 字/分" : "—", hint: "字數 ÷ 有講話的時間，停頓不算。只算新版開始記錄之後、2 秒以上的錄音")
                     Stat(title: "平均每次幾字", value: shown.isEmpty ? "0" : (words / shown.count).formatted())
                     Stat(title: "自動學到的詞", value: "\(store.dict.filter { $0.auto == true }.count)")
                 }

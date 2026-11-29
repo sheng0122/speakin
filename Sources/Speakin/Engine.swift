@@ -41,6 +41,7 @@ import AVFoundation
     private var context = ""
     private var screen = ""   // 前景視窗最底下 2000 字，只給雲端潤稿；本機小模型給長文會亂抄
     private var asrError: String?
+    private var voiced = 0.0              // 這次錄音有聲音的總秒數（扣掉停頓），算語速用
     private var iMuted = false            // 是 Speakin 把系統靜音的，結束時只還原自己關的
     private var lastVoice = Date(), spoke = false, loudRun = 0   // 上次聽到講話、講過沒、連續大聲幾格：誤觸沒講話就自己停
     private var silentSamples = 0         // 連續幾乎沒訊號的取樣數，麥克風壞掉或被拔掉時自動停
@@ -229,7 +230,7 @@ import AVFoundation
 
     private func reset() {
         gen += 1
-        seg = Segmenter(); pieces = []; early = [:]; queue = [:]; queued = [:]; failedParts = 0; totalParts = 0; segCount = 0; ending = false
+        seg = Segmenter(); pieces = []; early = [:]; queue = [:]; queued = [:]; failedParts = 0; totalParts = 0; segCount = 0; ending = false; voiced = 0
         if runSettings.polish { preparePolish(runSettings.model) }
     }
 
@@ -276,7 +277,7 @@ import AVFoundation
     private func enqueue(_ piece: [Float], last: Bool = false) {
         startHelpers()
         let n = segCount, th = seg.threshold, loud = Segmenter.loudSeconds(piece, threshold: th)
-        segCount += 1
+        segCount += 1; voiced += loud
         let keep = last ? piece.count >= Segmenter.rate * 3 / 10 : loud >= 0.3
         log.audio(String(format: "seg%02d.wav", n), piece)
         log.line(String(format: "段%d：%.1f 秒，有聲音 %.1f 秒，平均音量 %.4f，門檻 %.4f", n, Double(piece.count) / 16000, loud, Segmenter.rms(piece[...]), th)
@@ -456,6 +457,7 @@ import AVFoundation
         unmute()
         let seconds = Date().timeIntervalSince(started)
         enqueue(seg.flush(), last: true)
+        let voiced = self.voiced
         state = .processing
         let t0 = Date(), app = self.app, my = gen
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
@@ -491,7 +493,7 @@ import AVFoundation
             Paster.paste(text, keep: store.settings.keepClipboard || noTarget, enter: store.settings.autoEnter && !noTarget)
             lastText = text
             if noTarget { flash("已複製，按 ⌘V 貼上") }
-            store.addHistory(HistoryItem(app: app, raw: raw, text: text, seconds: seconds, latency: Date().timeIntervalSince(t0), session: log.name, note: note))
+            store.addHistory(HistoryItem(app: app, raw: raw, text: text, seconds: seconds, latency: Date().timeIntervalSince(t0), session: log.name, note: note, voiced: voiced))
             store.markHits(text)
             state = .idle
         }
