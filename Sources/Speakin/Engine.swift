@@ -256,7 +256,12 @@ import AVFoundation
         }
         let left = !spoke ? Self.noVoiceCancel - elapsed : Self.quietFinish - Date().timeIntervalSince(lastVoice)
         let cd = left <= Self.warn ? "沒聽到聲音，\(max(1, Int(left.rounded(.up)))) 秒後" + (spoke ? "結束" : "取消") : nil
-        if countdown != cd { countdown = cd }
+        if countdown != cd {
+            if (countdown == nil) != (cd == nil) {   // 倒數出現／消失才記，查「明明在講話卻跳沒聽到聲音」
+                log.line(String(format: "倒數提示%@｜已錄 %.1f 秒，講過話：%@，距上次講話 %.1f 秒，目前音量 %.4f，講話門檻 %.4f，連續大聲 %d 格", cd == nil ? "消失" : "出現", elapsed, spoke ? "是" : "否", Date().timeIntervalSince(lastVoice), level, th, loudRun))
+            }
+            countdown = cd
+        }
         if !spoke, elapsed > Self.noVoiceCancel { log.line("\(Int(Self.noVoiceCancel)) 秒沒聽到講話，當成誤觸取消"); cancel(quiet: true); return flash("沒聽到講話，已自動取消") }
         if Date().timeIntervalSince(lastVoice) > Self.quietFinish { log.line("\(Int(Self.quietFinish)) 秒沒講話，自動結束"); return finish() }
         if elapsed >= Self.maxSeconds { log.line("到 10 分鐘上限，自動結束"); return finish() }
