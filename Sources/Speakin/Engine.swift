@@ -306,6 +306,8 @@ import AVFoundation
             }
             guard my == self.gen else { return "" }
             if last, text.allSatisfy({ "嗯啊呃喔。，、 ".contains($0) }) { text = "" }   // 句尾沒講話時辨識會吐「嗯」
+            // 辨識出字就算有講話：麥克風小聲時音量到不了 feed() 的門檻，會誤倒數、30 秒把講了的話取消（2026-12-12）
+            if text.contains(where: { $0.isLetter || $0.isNumber }) { self.lastVoice = Date(); self.spoke = true }
             self.log.line(String(format: "段%d 辨識 %.2f 秒｜提示：%@｜結果：%@", n, Date().timeIntervalSince(t), prompt, text)
                           + (self.asr.stripped > 0 ? "｜清掉怪字元 \(self.asr.stripped) 個" : ""))
             return text
