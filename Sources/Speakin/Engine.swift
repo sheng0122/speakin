@@ -336,11 +336,11 @@ import AVFoundation
         for p in pieces { raws.append(await p.value) }
         guard my == gen else { return }
         let parts = TextFix.chunks(fixed(raws).fixed)
-        for (i, t) in parts.dropLast().enumerated() where early[t] == nil { early[t] = schedule(t, n: i, total: 0) }
+        for (i, t) in parts.dropLast().enumerated() where early[t] == nil { early[t] = schedule(t, n: i, total: 0, before: parts[..<i].joined()) }
     }
 
     /// 排給目前最閒的潤稿程式；同一個程式照順序一題一題問
-    private func schedule(_ text: String, n: Int, total: Int) -> Task<String?, Never> {
+    private func schedule(_ text: String, n: Int, total: Int, before: String = "") -> Task<String?, Never> {
         let workers = [polisher] + helpers, my = gen
         let w = workers.min { queued[ObjectIdentifier($0), default: 0] < queued[ObjectIdentifier($1), default: 0] }!, id = ObjectIdentifier(w)
         let prev = queue[id]
@@ -349,7 +349,7 @@ import AVFoundation
             _ = await prev?.value
             defer { if my == self.gen { self.queued[id, default: 1] -= 1 } }
             guard my == self.gen else { return nil }
-            return await self.polishPart(text, n: n, of: total, with: w)
+            return await self.polishPart(text, n: n, of: total, before: before, with: w)
         }
         queue[id] = t
         return t
@@ -403,7 +403,7 @@ import AVFoundation
         let hits = parts.filter { early[$0] != nil }.count
         if hits > 0 { log.line("邊講邊潤：\(parts.count) 塊裡 \(hits) 塊講話時已經送出") }
         let tasks = parts.enumerated().map { i, t in
-            let task = early[t] ?? schedule(t, n: i, total: parts.count)
+            let task = early[t] ?? schedule(t, n: i, total: parts.count, before: parts[..<i].joined())
             early[t] = task   // 最後一段辨識完的 polishEarly 可能晚一步才跑，登記起來才不會同一塊潤兩次
             return task
         }
@@ -433,12 +433,12 @@ import AVFoundation
     }
 
     /// 潤一塊；沒回應或不可信回 nil，呼叫的地方用這塊的原文，不拖累其他塊
-    private func polishPart(_ text: String, n: Int, of total: Int, with p: Polisher) async -> String? {
+    private func polishPart(_ text: String, n: Int, of total: Int, before: String = "", with p: Polisher) async -> String? {
         let t = Date(), m = helpers.isEmpty ? runSettings.model : longModels.chunk   // 有幫手＝長錄音
         // 前一塊逾時被關掉的幫手，重開要等十幾秒，不如直接用原文
         if n > 0, m != "qwen", !p.alive { log.line("潤稿 第\(n + 1)塊｜程式已關，用原文"); return nil }
         var out = await (m == "qwen" ? local.polish(text, app: app, context: context, terms: store.polishTerms(for: text))
-                                     : p.polish(text, app: app, context: n == 0 ? context : "", screen: screen, terms: store.polishTerms(for: text), model: m)).map(Self.tidy)
+                                     : p.polish(text, app: app, context: n == 0 ? context : String(before.suffix(300))   /* 前面幾塊的原文：認人名、用詞，前後寫法一致；2026-12-15 長錄音 17 段實測錯字沒改到 8→5、漏意思 5→2 */, screen: screen, terms: store.polishTerms(for: text), model: m)).map(Self.tidy)
         var ok = out.map { TextFix.plausible(text, $0) && !TextFix.metaReply(text, $0) } ?? false
         // 有回但改太多（摘要、漏句）再問一次，常常第二次就對
         if out != nil, !ok, m != "qwen", let again = await p.polish(text, app: app, context: "", terms: store.polishTerms(for: text), model: m).map(Self.tidy), TextFix.plausible(text, again) {

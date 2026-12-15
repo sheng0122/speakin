@@ -338,7 +338,7 @@ enum Agent: String, CaseIterable {
         s.replacingOccurrences(of: "</?(逐字稿|前文|畫面|情境|字典|全文)>", with: "", options: .regularExpression)
     }
 
-    func timeout(_ text: String) -> Double { (agent == .claude ? 4 : 6) + Double(text.count) / 40 }   // 長文要輸出的字多，每 40 字多給 1 秒；其他家中位數慢一倍
+    func timeout(_ text: String) -> Double { (agent == .claude && !model.hasPrefix("sonnet") ? 4 : 6) + Double(text.count) / 40 }   // 長文要輸出的字多，每 40 字多給 1 秒；Sonnet 和其他家中位數慢一倍（Sonnet low 一塊 70 字實測 5.6～5.9 秒）
 
     func kill() { proc?.terminate(); proc = nil; stdin = nil; buffer = Data(); finish(nil) }
 
