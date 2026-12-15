@@ -36,6 +36,12 @@ import AVFoundation
     private var segCount = 0
     private let log = SessionLog()
     private var runSettings = Settings()
+    /// 長錄音（過 20 秒、會分塊）分塊潤稿和全文整理各用哪個模型。haiku 時改用 Sonnet low；測試用 SPEAKIN_LONG=分塊,整理（例：haiku,sonnet）
+    private var longModels: (chunk: String, tidy: String) {
+        let m = runSettings.model
+        if let e = ProcessInfo.processInfo.environment["SPEAKIN_LONG"]?.split(separator: ","), e.count == 2 { return (String(e[0]), String(e[1])) }
+        return m == "haiku" ? ("sonnet-low", "sonnet-low") : (m, m)   // 2026-12-15 長錄音實測：全換 Sonnet low 好讀 3.65→4.12、贅字少一半，只多等約 0.9 秒
+    }
     private(set) var started = Date()
     private var app = ""
     private var context = ""
@@ -207,7 +213,7 @@ import AVFoundation
         asrError = nil
         do { try asr.ensureRunning(model: runSettings.asrModel) } catch { return fail(error.localizedDescription) }
         reset()
-        log.start("開始｜App：\(app)｜潤稿：\(runSettings.polish ? runSettings.model : "關")｜畫面前文：\(context)")
+        log.start("開始｜App：\(app)｜潤稿：\(runSettings.polish ? runSettings.model : "關")｜長錄音：\(longModels)｜畫面前文：\(context)")
         // 常開的麥克風卡住了（engine 在跑但沒聲音）：按下時就重開，不要等看門狗、白白少錄 1.5 秒
         if rec.running, Date().timeIntervalSince(lastSamples) > 0.5 { log.line("常開的麥克風（\(rec.deviceName)）沒有聲音進來，重開"); rec.stop(); ring = [] }
         if rec.running, !ring.isEmpty {   // 麥克風常開：把按下前那一小段接上，句首不會被吃掉
@@ -352,10 +358,12 @@ import AVFoundation
     /// 錄音過 20 秒，長文很可能要分塊，先多暖機 2 個 claude（暖機要幾秒，等按結束才開會來不及）
     private func startHelpers() {
         // 錄音中每段都叫一下：潤稿程式閒置 60 秒會自己關，錄超過 80 秒時幫手在按結束前就關了，那幾塊只能貼原文
-        if !helpers.isEmpty { ([polisher, tidier].compactMap { $0 } + helpers).forEach { $0.prepare(model: runSettings.model) } }
+        let lm = longModels
+        if !helpers.isEmpty { ([polisher] + helpers).forEach { $0.prepare(model: lm.chunk) }; tidier?.prepare(model: lm.tidy) }
         guard helpers.isEmpty, runSettings.polish, runSettings.model != "qwen", Date().timeIntervalSince(started) > 20 else { return }
-        helpers = (0..<2).map { _ in let p = Polisher(); p.smooth = runSettings.smooth; p.prepare(model: runSettings.model, fresh: true); return p }
-        let t = Polisher(); t.ruleOverride = Polisher.tidyRule; t.prepare(model: runSettings.model, fresh: true); tidier = t
+        helpers = (0..<2).map { _ in let p = Polisher(); p.smooth = runSettings.smooth; p.prepare(model: lm.chunk, fresh: true); return p }
+        polisher.prepare(model: lm.chunk)
+        let t = Polisher(); t.ruleOverride = Polisher.tidyRule; t.prepare(model: lm.tidy, fresh: true); tidier = t
     }
 
     /// 段與段接起來：清單換行、英文之間補空白，其他直接接
@@ -413,7 +421,7 @@ import AVFoundation
     private func tidy(_ text: String, with p: Polisher) async -> String {
         let t0 = Date(), terms = store.polishTerms(for: text)
         let msg = (terms.isEmpty ? "" : "<字典>\(Polisher.stripTags(terms))</字典>\n") + "<全文>\(Polisher.stripTags(text))</全文>"
-        let out = await p.raw(msg, model: runSettings.model, timeout: p.timeout(text)).map(Self.tidy)
+        let out = await p.raw(msg, model: longModels.tidy, timeout: p.timeout(text)).map(Self.tidy)
         let ok = out.map { TextFix.plausible(text, $0) && !TextFix.metaReply(text, $0) } ?? false
         log.line(String(format: "全文整理 %.2f 秒｜可信：%@\n    回：%@", Date().timeIntervalSince(t0), out == nil ? "沒回應" : ok ? "是" : "否", out ?? "nil"))
         return ok ? out! : text
@@ -426,7 +434,7 @@ import AVFoundation
 
     /// 潤一塊；沒回應或不可信回 nil，呼叫的地方用這塊的原文，不拖累其他塊
     private func polishPart(_ text: String, n: Int, of total: Int, with p: Polisher) async -> String? {
-        let t = Date(), m = runSettings.model
+        let t = Date(), m = helpers.isEmpty ? runSettings.model : longModels.chunk   // 有幫手＝長錄音
         // 前一塊逾時被關掉的幫手，重開要等十幾秒，不如直接用原文
         if n > 0, m != "qwen", !p.alive { log.line("潤稿 第\(n + 1)塊｜程式已關，用原文"); return nil }
         var out = await (m == "qwen" ? local.polish(text, app: app, context: context, terms: store.polishTerms(for: text))

@@ -61,7 +61,7 @@ private let tools = "/opt/homebrew/bin"   // App 從 Finder 開沒有 PATH，直
 enum Agent: String, CaseIterable {
     case claude, codex, agy
 
-    static func of(_ model: String) -> Agent? { model == "haiku" || model == "sonnet" ? .claude : Agent(rawValue: model) }
+    static func of(_ model: String) -> Agent? { ["haiku", "sonnet", "sonnet-low"].contains(model) ? .claude : Agent(rawValue: model) }
 
     /// 偵測結果：有裝的 → 有沒有登入。App 開啟和打開設定時更新
     @MainActor static var ready: [Agent: Bool]?
@@ -255,10 +255,11 @@ enum Agent: String, CaseIterable {
         p.currentDirectoryURL = tmp
         switch a {
         case .claude:
-            p.arguments = ["-p", "--model", m, "--system-prompt", r,
+            p.arguments = ["-p", "--model", m == "sonnet-low" ? "sonnet" : m, "--system-prompt", r,
                            "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                            "--strict-mcp-config", "--tools", "", "--setting-sources", "",
                            "--disable-slash-commands", "--no-session-persistence"]
+            if m == "sonnet-low" { p.arguments! += ["--effort", "low"] }   // 長錄音用；high 慢 2 秒、品質沒更好
         case .codex:
             p.arguments = ["app-server"]
         case .agy:
