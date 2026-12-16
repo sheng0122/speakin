@@ -103,7 +103,7 @@ final class Hotkey {
                 let old = Store.dir.appendingPathComponent("keylog.old.txt")
                 try? fm.removeItem(at: old); try? fm.moveItem(at: logURL, to: old)
             }
-            if let h = try? FileHandle(forWritingTo: logURL) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+            if let h = try? FileHandle(forWritingTo: logURL) { _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(line.utf8)); try? h.close() }
             else { try? Data(line.utf8).write(to: logURL) }
         }
     }
@@ -113,9 +113,7 @@ final class Hotkey {
         let isKey = type == .keyDown || type == .keyUp
         if isKey && ![53, 63, 179].contains(kc) { return }   // Esc 也記，才看得出取消有沒有收到
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        var extra = ""
-        if type.rawValue == 14, let ns = NSEvent(cgEvent: e) { extra = " subtype=\(ns.subtype.rawValue) data1=\(String(ns.data1, radix: 16))" }
-        Self.note("鍵 type=\(type.rawValue) kc=\(kc) flags=\(String(e.flags.rawValue, radix: 16)) 吃掉=\(swallowed) 處理us=\((now - start) / 1000) 事件已存在ms=\(Int64(now) / 1_000_000 - Int64(e.timestamp) / 1_000_000)\(extra)")
+        Self.note("鍵 type=\(type.rawValue) kc=\(kc) flags=\(String(e.flags.rawValue, radix: 16)) 吃掉=\(swallowed) 處理us=\((now - start) / 1000) 事件已存在ms=\(Int64(now) / 1_000_000 - Int64(e.timestamp) / 1_000_000)")
     }
     /// 記下熱鍵決定做什麼，再丟到主執行緒做
     private func fire(_ what: String, _ f: @escaping () -> Void) { Self.note("動作 " + what); DispatchQueue.main.async(execute: f) }
