@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import CTranscribe
 
@@ -56,6 +57,28 @@ private let tools = "/opt/homebrew/bin"   // App 從 Finder 開沒有 PATH，直
     }
 }
 
+/// 給畫面看的偵測結果。使用者去終端機登入完切回 Speakin 就自動重新偵測，不用重開
+@MainActor final class AgentWatch: ObservableObject {
+    static let shared = AgentWatch()
+    @Published var ready: [Agent: Bool]?
+    @Published private(set) var checking = false
+    var anyReady: Bool { ready?.values.contains(true) == true }
+    private init() {
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in AgentWatch.shared.refresh() }
+        }
+    }
+    func refresh() {
+        guard !checking else { return }
+        checking = true
+        Task {
+            // 問登入狀態要跑外部程式（1～3 秒），放背景做
+            ready = await Task.detached { Agent.detect() }.value
+            checking = false
+        }
+    }
+}
+
 /// 能拿來潤稿的 coding agent（用使用者自己的訂閱登入，不用 API key）。
 /// 模型照 2026-11-03 測試挑最快的：Claude 中位 0.9 秒，Codex、Antigravity 約 1.8 秒。
 enum Agent: String, CaseIterable {
@@ -63,8 +86,8 @@ enum Agent: String, CaseIterable {
 
     static func of(_ model: String) -> Agent? { ["haiku", "sonnet", "sonnet-low"].contains(model) ? .claude : Agent(rawValue: model) }
 
-    /// 偵測結果：有裝的 → 有沒有登入。App 開啟和打開設定時更新
-    @MainActor static var ready: [Agent: Bool]?
+    /// 偵測結果：有裝的 → 有沒有登入。App 開啟、切回前景時更新
+    @MainActor static var ready: [Agent: Bool]? { get { AgentWatch.shared.ready } set { AgentWatch.shared.ready = newValue } }
     static func detect() -> [Agent: Bool] { Dictionary(uniqueKeysWithValues: allCases.filter { $0.path != nil }.map { ($0, $0.loggedIn()) }) }
 
     /// 「自動」：照順序挑第一個能用的（Claude 最快最準 → Codex → Antigravity → 本機）；都沒有就回 nil，只貼辨識結果。
@@ -76,6 +99,8 @@ enum Agent: String, CaseIterable {
 
     var name: String { switch self { case .claude: "Claude Code"; case .codex: "Codex"; case .agy: "Antigravity" } }
     var model: String { switch self { case .claude: "haiku"; case .codex: "gpt-6-luna"; case .agy: "gemini-3.8-flash-low" } }
+    /// 沒登入時教使用者怎麼登入（終端機指令）
+    var login: String { switch self { case .claude: "claude auth login"; case .codex: "codex login"; case .agy: "agy" } }
 
     nonisolated static let home = FileManager.default.homeDirectoryForCurrentUser.path
     /// App 從 Finder 開沒有 PATH，自己找常見的安裝位置

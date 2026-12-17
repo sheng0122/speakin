@@ -60,7 +60,7 @@ import AVFoundation
     static let maxSeconds: Double = 600   // 單次錄音上限 10 分鐘，最後 1 分鐘膠囊的秒數變橘色
 
     func setup() {
-        Task.detached { let r = Agent.detect(); await MainActor.run { Agent.ready = r } }
+        AgentWatch.shared.refresh()
         SessionLog.prune(); store.pruneHistory()
         local.killOrphans()
         hotkey.onTap = { [weak self] in MainActor.assumeIsolated { self?.toggle() } }

@@ -126,9 +126,10 @@ struct Onboarding: View {
     @ObservedObject var setup = Setup.shared
     @ObservedObject var u = Speakin.shared
     @ObservedObject var store = Store.shared
+    @ObservedObject var watch = AgentWatch.shared
     enum Step: Int, CaseIterable {
-        case model, welcome, mic, ax, fnkey, practice, done
-        var size: NSSize { self == .model ? NSSize(width: 300, height: 48) : self == .practice ? NSSize(width: 420, height: 360) : NSSize(width: 360, height: self == .done ? 260 : 220) }
+        case model, welcome, mic, ax, fnkey, agent, practice, done
+        var size: NSSize { self == .model ? NSSize(width: 300, height: 48) : self == .practice ? NSSize(width: 420, height: 360) : self == .agent ? NSSize(width: 460, height: 340) : NSSize(width: 360, height: self == .done ? 260 : 220) }
     }
     @State private var step: Step
     init(step: Step = .model, resize: @escaping (NSSize) -> Void = { _ in }, finish: @escaping () -> Void = {}) {
@@ -160,10 +161,11 @@ struct Onboarding: View {
         .onChange(of: setup.hasASR) { _, ok in   // 下載好自動往下，不用按
             if ok, step == .model { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { go(.welcome) } }
         }
+        .onChange(of: watch.anyReady) { _, ok in if ok, step == .agent { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { go(.practice) } } }
         .onChange(of: setup.micOK) { _, ok in if ok, step == .mic { go(.ax) } }
         .onChange(of: u.hotkeyReady) { _, ok in if ok, step == .ax { go(.fnkey) } }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
-            if step == .fnkey, rivals.isEmpty { go(.practice) }   // 搶 Fn 的 App 關掉了就往下
+            if step == .fnkey, rivals.isEmpty { go(.agent) }   // 搶 Fn 的 App 關掉了就往下
         }
         .onChange(of: store.history.count) { _, n in
             guard step == .practice, n > startCount, let h = store.history.last, !h.text.isEmpty else { return }
@@ -179,7 +181,8 @@ struct Onboarding: View {
         var s = s
         if s == .mic, setup.micOK, !Setup.fake { s = .ax }
         if s == .ax, u.hotkeyReady, !Setup.fake { s = .fnkey }
-        if s == .fnkey, rivals.isEmpty, !Setup.fake { s = .practice }
+        if s == .fnkey, rivals.isEmpty, !Setup.fake { s = .agent }
+        if s == .agent, watch.anyReady, !Setup.fake { s = .practice }
         if s == .practice { startTrial(0) }
         if s != .practice { endSmoothTrial() }
         resize(s.size)
@@ -200,6 +203,7 @@ struct Onboarding: View {
                 case .mic: mic
                 case .ax: ax
                 case .fnkey: fnkey
+                case .agent: agent
                 case .practice: practice
                 case .done: done
                 }
@@ -250,7 +254,18 @@ struct Onboarding: View {
     private var fnkey: some View {
         let names = rivals.compactMap(\.localizedName)
         return page("關掉 " + (names.isEmpty ? "Typeless" : names.joined(separator: "、")), "") {
-            primary("關掉") { if Setup.fake { go(.practice) } else { rivals.forEach { $0.terminate() } } }
+            primary("關掉") { if Setup.fake { go(.agent) } else { rivals.forEach { $0.terminate() } } }
+        }
+    }
+
+    /// 潤稿要靠使用者電腦上已登入的 coding agent；沒有的話講清楚只會貼原話
+    private var agent: some View {
+        page("連接 AI 工具", "") {
+            AgentStatus().padding(12).background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.06)))
+            HStack(spacing: 16) {
+                Spacer()
+                Button("先跳過") { go(.practice) }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+            }
         }
     }
 
@@ -306,7 +321,7 @@ struct Onboarding: View {
                     Text("你說的：" + heard).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if Agent.auto() == nil, !Setup.fake { hint("還沒設定潤稿（登入 Claude Code 或下載本機模型），只會貼原話") }
+            if Agent.auto() == nil, !Setup.fake { hint("未登入 AI 工具，只會貼原話") }
             HStack(spacing: 16) {
                 if t.smooth, !said.isEmpty { Toggle("以後都用理順", isOn: $keepSmooth).toggleStyle(.checkbox) }
                 Spacer()

@@ -161,6 +161,7 @@ struct HomeView: View {
     @ObservedObject var store = Store.shared
     @State private var range = 7
     @ObservedObject var setup = Setup.shared
+    @ObservedObject private var watch = AgentWatch.shared
 
     var body: some View {
         let shown = store.history.filter { !$0.text.isEmpty && (range == 0 || $0.date > Date().addingTimeInterval(-Double(range) * 86400)) }
@@ -181,6 +182,9 @@ struct HomeView: View {
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
                 if !setup.hasASR { SetupBox() }
+                if store.settings.polish, watch.ready != nil, !watch.anyReady {
+                    AgentStatus().padding(14).background(RoundedRectangle(cornerRadius: 12).stroke(brand.opacity(0.6)))
+                }
                 if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == "Typeless" }) {
                     Label("Typeless 正在執行，會搶走 Fn 鍵。用 Speakin 前先把它關掉。", systemImage: "exclamationmark.triangle.fill").foregroundStyle(brand)
                 }
@@ -653,7 +657,8 @@ struct SettingsView: View {
     @ObservedObject var store = Store.shared
     @ObservedObject var u = Speakin.shared
     @State private var loginOn = SMAppService.mainApp.status == .enabled
-    @State private var agents: [Agent: Bool]?
+    @ObservedObject private var watch = AgentWatch.shared
+    private var agents: [Agent: Bool]? { watch.ready }
     @State private var downloading: Double?   // 本機模型下載進度 0～1；nil = 沒在下載
     @State private var downloadError: String?
     @State private var hasLocal = FileManager.default.fileExists(atPath: LocalPolisher.modelPath)   // 有裝的 coding agent → 有沒有登入；nil = 還在偵測
@@ -698,7 +703,7 @@ struct SettingsView: View {
         }
         guard let a = Agent.of(store.settings.model) else { return nil }
         if agents[a] == nil { return "沒找到 \(a.name)，現在只貼辨識結果。" }
-        if agents[a] == false { return "\(a.name) 還沒登入，現在只貼辨識結果。登入後重開這個視窗。" }
+        if agents[a] == false { return "\(a.name) 未登入，只貼辨識結果。" }
         return nil
     }
 
@@ -757,6 +762,7 @@ struct SettingsView: View {
             Section {
                 row("自動潤稿", "關掉就直接貼辨識結果，文字不會離開電腦。") { Toggle("自動潤稿", isOn: $store.settings.polish).labelsHidden().toggleStyle(.switch) }
                 if store.settings.polish {
+                    AgentStatus()
                     row("潤稿方式", "「保留原話」盡量照你講的；「整理通順」會把句子理順。") { Picker("潤稿方式", selection: $store.settings.smooth) {
                         Text("保留原話").tag(false)
                         Text("整理通順").tag(true)
@@ -774,11 +780,7 @@ struct SettingsView: View {
                     row("智慧建議", "每 7 天用上面選的工具看一次最近講的話，找出常被聽錯的詞，放在字典頁讓你決定要不要加。") { Toggle("智慧建議", isOn: $store.settings.smartSuggest).labelsHidden().toggleStyle(.switch) }
                 }
             } header: { Label("潤稿", systemImage: "wand.and.stars") }
-            .task {
-                // 問登入狀態要跑外部程式（1～3 秒），放背景做
-                agents = await Task.detached { Agent.detect() }.value
-                Agent.ready = agents
-            }
+            .onAppear { watch.refresh() }
             Section {
                 row("貼上後保留在剪貼簿", "關著時會把你原本複製的東西還原。") { Toggle("貼上後保留在剪貼簿", isOn: $store.settings.keepClipboard).labelsHidden().toggleStyle(.switch) }
                 row("貼上後自動按 Enter 送出", "聊天、AI 對話框講完就直接送出。寫文件時會多一個換行，用不到就關掉。") { Toggle("貼上後自動按 Enter 送出", isOn: $store.settings.autoEnter).labelsHidden().toggleStyle(.switch) }
@@ -863,5 +865,38 @@ struct MicMeter: View {
         .onAppear { if Speakin.shared.state == .idle { m.start(mic) } }
         .onChange(of: mic) { _, v in m.start(v) }
         .onDisappear { m.stop() }
+    }
+}
+
+/// 潤稿用的 coding agent 連接狀態：已連接／裝了沒登入／沒裝。設定、首頁、引導共用
+struct AgentStatus: View {
+    @ObservedObject var watch = AgentWatch.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("潤稿用的 AI 工具").font(.headline)
+                Spacer()
+                if watch.checking { ProgressView().controlSize(.small); Text("偵測中…").font(.caption).foregroundStyle(.secondary) }
+                else { Button("重新偵測") { watch.refresh() }.controlSize(.small) }
+            }
+            ForEach(Agent.allCases, id: \.self) { a in
+                let s = watch.ready?[a]   // nil = 沒裝
+                HStack(spacing: 8) {
+                    Image(systemName: s == true ? "checkmark.circle.fill" : s == false ? "exclamationmark.circle.fill" : "circle.dashed")
+                        .foregroundStyle(s == true ? .green : s == false ? .orange : .secondary)
+                    Text(a.name).frame(width: 96, alignment: .leading)
+                    Group {
+                        if watch.ready == nil { Text("—") }
+                        else if s == true { Text("已連接").foregroundStyle(.green) }
+                        else if s == false { Text("未登入，終端機執行 ") + Text(a.login).monospaced() }
+                        else { Text("未安裝") }
+                    }.foregroundStyle(.secondary).textSelection(.enabled)
+                }.font(.callout)
+            }
+            if watch.ready != nil, !watch.anyReady {
+                Text("沒有已登入的 AI 工具：潤稿只能用本機模型，或只貼原話。建議登入 Claude Code。")
+                    .font(.callout).foregroundStyle(brand).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

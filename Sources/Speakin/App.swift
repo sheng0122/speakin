@@ -126,12 +126,18 @@ struct MenuIcon: View {
 
 struct MenuContent: View {
     @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var watch = AgentWatch.shared
     @ObservedObject var u = Speakin.shared
     @ObservedObject var store = Store.shared
     private func show(_ tab: String) { u.tab = tab; openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
     var body: some View {
         // 平常不放提示（按法在設定頁寫了）；只在有狀況或錄音中才多一行
         if !u.hotkeyReady { Text("等待輔助使用權限…"); Divider() }
+        if store.settings.polish, let r = watch.ready {
+            if let a = Agent.allCases.first(where: { r[$0] == true }) { Text("潤稿：\(a.name) 已連接") }
+            else { Button("⚠️ 潤稿未連接 AI 工具") { show("設定") } }
+            Divider()
+        }
         if u.state == .recording {
             TimelineView(.periodic(from: .now, by: 1)) { c in
                 let t = Int(c.date.timeIntervalSince(u.started)); Text(String(format: "錄音中 %d:%02d", t / 60, t % 60))
