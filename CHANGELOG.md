@@ -2,7 +2,7 @@
 
 ## 0.5.5（2026-12-18）
 
-- 改善：清楚顯示 Claude Code、Codex、Antigravity 有沒有登入，沒登入會提示怎麼登入；登入完切回 Speakin 自動更新
+- 改善：清楚顯示 Claude Code、Codex、Antigravity 這幾個 CLI 有沒有登入；沒登入可以按「登入」直接開終端機登入，登入完切回 Speakin 自動更新
 - 改善：設定頁和首頁更精簡，拿掉多餘的說明
 
 ## 0.5.4（2026-12-16）
