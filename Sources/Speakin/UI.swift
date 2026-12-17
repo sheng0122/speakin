@@ -751,8 +751,9 @@ struct SettingsView: View {
                     }.labelsHidden().fixedSize() }
                     row("潤稿工具") { Picker("潤稿工具", selection: $store.settings.model) {
                         Text("自動").tag("auto")
-                        ForEach(Agent.allCases.filter { agents?[$0] != nil }, id: \.self) { a in
-                            Text(a.name + (agents?[a] == true ? "" : "（未登入）")).tag(a == .claude ? "haiku" : a.rawValue)
+                        // 選了但沒裝的也列出來，選單才不會空白
+                        ForEach(Agent.allCases.filter { agents?[$0] != nil || Agent.of(store.settings.model) == $0 }, id: \.self) { a in
+                            Text(a.name + (agents?[a] == true ? "" : agents?[a] == false ? "（未登入）" : "（未安裝）")).tag(a == .claude ? "haiku" : a.rawValue)
                         }
                         if store.settings.model == "sonnet" { Text("Claude Code（Sonnet）").tag("sonnet") }
                         Text("本機").tag("qwen")
@@ -856,35 +857,52 @@ struct AgentStatus: View {
     @ObservedObject var watch = AgentWatch.shared
     var compact = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if !compact {   // 設定頁放在「潤稿工具」下面，不用標題；切回 App 會自動重新偵測
                 HStack {
-                    Text("潤稿用的 AI 工具（CLI）").font(.headline)
+                    Text("潤稿用的 AI 工具").font(.headline)
                     Spacer()
                     if watch.checking { ProgressView().controlSize(.small) }
-                    else { Button("重新偵測") { watch.refresh() }.controlSize(.small) }
+                    else { Button("重新偵測") { watch.refresh() }.buttonStyle(.link) }
                 }
             }
             if watch.ready != nil, !watch.anyReady {
-                Label(Agent.auto() == "qwen" ? "沒有已登入的 CLI，改用本機模型潤稿（較慢）。" : "沒有已登入的 CLI，不會潤稿，只貼辨識原話。",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(brand).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(brand)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Agent.auto() == "qwen" ? "改用本機模型潤稿，速度較慢" : "目前不會潤稿，只貼辨識原話").fontWeight(.semibold)
+                        Text("登入下面任一個 CLI 就能潤稿。").foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(brand.opacity(0.12)))
             }
-            ForEach(Agent.allCases, id: \.self) { a in
-                let s = watch.ready?[a]   // nil = 沒裝
-                HStack(spacing: 8) {
-                    Image(systemName: s == true ? "checkmark.circle.fill" : s == false ? "exclamationmark.circle.fill" : "circle.dashed")
-                        .foregroundStyle(s == true ? .green : s == false ? .orange : .secondary)
-                    Text(a.name)
-                    Text(a.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 4).fill(.secondary.opacity(0.15)))
-                    Spacer()
-                    if watch.ready == nil { ProgressView().controlSize(.small) }
-                    else if s == true { Text("已登入").foregroundStyle(.green) }
-                    else if s == false { Text("未登入").foregroundStyle(.orange); Button("登入") { a.openLogin() }.controlSize(.small) }
-                    else { Text("未安裝").foregroundStyle(.secondary) }
+            VStack(spacing: 0) {
+                ForEach(Array(Agent.allCases.enumerated()), id: \.element) { i, a in
+                    if i > 0 { Divider() }
+                    row(a)
                 }
             }
         }
+    }
+
+    private func row(_ a: Agent) -> some View {
+        let s = watch.ready?[a]   // nil = 沒裝
+        let installed = watch.ready == nil || s != nil
+        return HStack(spacing: 8) {
+            Text(a.name)
+            Text(a.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
+            Spacer()
+            if watch.ready == nil { ProgressView().controlSize(.small) }
+            else if s == true { badge("已登入", .green) }
+            else if s == false { Button("登入") { a.openLogin() }.buttonStyle(.borderedProminent).tint(brand).controlSize(.small) }
+            else { Text("未安裝").font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 7)
+        .opacity(installed ? 1 : 0.5)
+    }
+
+    private func badge(_ t: String, _ c: Color) -> some View {
+        Label(t, systemImage: "checkmark.circle.fill").font(.caption.weight(.medium)).foregroundStyle(c)
     }
 }
