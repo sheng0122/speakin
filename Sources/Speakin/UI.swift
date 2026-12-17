@@ -178,7 +178,7 @@ struct HomeView: View {
                     Text("這週").tag(7); Text("這個月").tag(30); Text("全部").tag(0)
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 if !setup.hasASR { SetupBox() }
-                if store.settings.polish, watch.ready != nil, !watch.anyReady {
+                if store.settings.polish, Agent.problem(store.settings.model) != nil {
                     AgentStatus().padding(14).background(RoundedRectangle(cornerRadius: 12).stroke(brand.opacity(0.6)))
                 }
                 if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == "Typeless" }) {
@@ -855,6 +855,7 @@ struct MicMeter: View {
 /// 潤稿用的 coding agent 連接狀態：已連接／裝了沒登入／沒裝。設定、首頁、引導共用
 struct AgentStatus: View {
     @ObservedObject var watch = AgentWatch.shared
+    @ObservedObject var store = Store.shared
     var compact = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -866,12 +867,12 @@ struct AgentStatus: View {
                     else { Button("重新偵測") { watch.refresh() }.buttonStyle(.link) }
                 }
             }
-            if watch.ready != nil, !watch.anyReady {
+            if let p = Agent.problem(store.settings.model) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(brand)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Agent.auto() == "qwen" ? "改用本機模型潤稿，速度較慢" : "目前不會潤稿，只貼辨識原話").fontWeight(.semibold)
-                        Text("登入下面任一個 CLI 就能潤稿。").foregroundStyle(.secondary)
+                        Text(p.title).fontWeight(.semibold)
+                        Text(p.fix).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }

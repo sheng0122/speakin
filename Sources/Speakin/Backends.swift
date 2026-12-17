@@ -93,8 +93,27 @@ enum Agent: String, CaseIterable {
     /// 「自動」：照順序挑第一個能用的（Claude 最快最準 → Codex → Antigravity → 本機）；都沒有就回 nil，只貼辨識結果。
     /// 還沒偵測完登入就先看有沒有裝
     @MainActor static func auto() -> String? {
-        if let a = allCases.first(where: { ready?[$0] ?? ($0.path != nil) }) { return a == .claude ? "haiku" : a.rawValue }
+        if let a = allCases.first(where: { a in ready.map { $0[a] == true } ?? (a.path != nil) }) { return a == .claude ? "haiku" : a.rawValue }
         return FileManager.default.fileExists(atPath: LocalPolisher.modelPath) ? "qwen" : nil
+    }
+
+    /// 這次潤稿實際會用什麼，跟 Engine.begin 同一套規則；nil = 不會潤稿，只貼原話
+    @MainActor static func effective(_ m: String) -> String? {
+        if m == "auto" { return auto() }
+        if m == "qwen" { return FileManager.default.fileExists(atPath: LocalPolisher.modelPath) ? m : nil }
+        guard let a = of(m) else { return nil }
+        return ready.map { $0[a] == true } ?? (a.path != nil) ? m : nil   // 偵測完以偵測為準；還沒偵測完先看有沒有裝
+    }
+
+    /// 潤稿有狀況時給畫面看的一句話＋怎麼解決；nil = 正常
+    @MainActor static func problem(_ m: String) -> (title: String, fix: String)? {
+        guard ready != nil else { return nil }
+        let e = effective(m)
+        if e == nil, let a = of(m) { return ("\(a.name) \(ready?[a] == nil ? "未安裝" : "未登入")，只貼辨識原話", "登入它，或把潤稿工具改成「自動」。") }
+        if e == nil, m == "qwen" { return ("本機模型還沒下載，只貼辨識原話", "下載本機模型，或改用 CLI。") }
+        if e == nil { return ("目前不會潤稿，只貼辨識原話", "登入下面任一個 CLI 就能潤稿。") }
+        if e == "qwen", m == "auto" { return ("改用本機模型潤稿，速度較慢", "登入下面任一個 CLI 會更快。") }
+        return nil
     }
 
     var name: String { switch self { case .claude: "Claude Code"; case .codex: "Codex"; case .agy: "Antigravity" } }

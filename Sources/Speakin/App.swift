@@ -133,9 +133,9 @@ struct MenuContent: View {
     var body: some View {
         // 平常不放提示（按法在設定頁寫了）；只在有狀況或錄音中才多一行
         if !u.hotkeyReady { Text("等待輔助使用權限…"); Divider() }
-        if store.settings.polish, let r = watch.ready {
-            if let a = Agent.allCases.first(where: { r[$0] == true }) { Text("潤稿：\(a.name) 已登入") }
-            else { Button("⚠️ 沒有已登入的 CLI，不會潤稿") { show("設定") } }
+        if store.settings.polish, watch.ready != nil {
+            if let p = Agent.problem(store.settings.model) { Button("⚠️ " + p.title) { show("設定") } }
+            else if let m = Agent.effective(store.settings.model) { Text("潤稿：" + (Agent.of(m)?.name ?? "本機模型")) }
             Divider()
         }
         if u.state == .recording {
@@ -293,6 +293,16 @@ enum SelfTest {
             check(Store.matches(h, "opencode", oc) && !Store.matches(h, "Notion", oc), "搜尋正確寫法找得到聽錯的紀錄")
         }
         check(!SystemAudio.inputs.isEmpty && SystemAudio.defaultInput != nil, "找得到麥克風")
+        MainActor.assumeIsolated {
+            let saved = Agent.ready
+            Agent.ready = [.claude: true, .codex: false]
+            check(Agent.problem("auto") == nil && Agent.problem("haiku") == nil, "自動、Claude 已登入：不警告")
+            check(Agent.problem("codex")?.title.contains("Codex 未登入") == true && Agent.effective("codex") == nil, "指定的 CLI 沒登入：就算別的有登入也要警告")
+            Agent.ready = [.codex: false]
+            check(Agent.problem("haiku")?.title.contains("未安裝") == true, "指定的 CLI 沒裝：說未安裝")
+            check(Agent.problem("auto") != nil, "自動、沒有任何已登入的 CLI：警告")
+            Agent.ready = saved
+        }
         do {
             let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("speakin-prune-\(UUID())")
             for i in 0..<4 {
