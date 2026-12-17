@@ -174,13 +174,9 @@ struct HomeView: View {
         let pace = voicedSec > 0 ? Int((Double(paced.reduce(0) { $0 + TextFix.wordCount($1.text) }) / voicedSec * 60).rounded()) : 0
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("你的口述").font(.system(size: 28, weight: .heavy))
-                    Spacer()
-                    Picker("期間", selection: $range) {
-                        Text("這週").tag(7); Text("這個月").tag(30); Text("全部").tag(0)
-                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                }
+                Picker("期間", selection: $range) {
+                    Text("這週").tag(7); Text("這個月").tag(30); Text("全部").tag(0)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 if !setup.hasASR { SetupBox() }
                 if store.settings.polish, watch.ready != nil, !watch.anyReady {
                     AgentStatus().padding(14).background(RoundedRectangle(cornerRadius: 12).stroke(brand.opacity(0.6)))
@@ -196,7 +192,6 @@ struct HomeView: View {
                     Stat(title: "省下的打字時間", value: Self.duration(max(0, Double(words) / 40 * 60 - talk)), hint: "用打字每分鐘 40 字估算，扣掉講話的時間")
                     Stat(title: "平均語速", value: pace > 0 ? "\(pace) 字/分" : "—", hint: "字數 ÷ 有講話的時間，停頓不算。只算新版開始記錄之後、2 秒以上的錄音")
                     Stat(title: "平均每次幾字", value: shown.isEmpty ? "0" : (words / shown.count).formatted())
-                    Stat(title: "自動學到的詞", value: "\(store.dict.filter { $0.auto == true }.count)")
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("在哪裡講話").font(.headline)
@@ -695,24 +690,12 @@ struct SettingsView: View {
         }
     }
 
-    /// 選的工具不能用時講清楚：現在只會貼辨識結果，不會跳錯誤
-    private var polishNote: String? {
-        guard let agents else { return nil }
-        if store.settings.model == "auto" {
-            return Agent.auto() == nil ? "沒找到可以潤稿的工具（Claude Code、Codex、Antigravity），現在只貼辨識結果。" : nil
-        }
-        guard let a = Agent.of(store.settings.model) else { return nil }
-        if agents[a] == nil { return "沒找到 \(a.name)，現在只貼辨識結果。" }
-        if agents[a] == false { return "\(a.name) 未登入，只貼辨識結果。" }
-        return nil
-    }
-
     /// 設定的一列：標題＋灰字說明在左，控制項在右、上下置中（Form 內建的會對齊說明第一行，說明一長就偏上）
-    private func row<C: View>(_ title: String, _ note: String, @ViewBuilder _ control: () -> C) -> some View {
+    private func row<C: View>(_ title: String, _ note: String = "", @ViewBuilder _ control: () -> C) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !note.isEmpty { Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 12)
             control()
@@ -722,71 +705,71 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                row("開機時自動開啟", "電腦開機後自動打開 Speakin。") { Toggle("開機時自動開啟", isOn: Binding(
+                row("開機時自動開啟") { Toggle("開機時自動開啟", isOn: Binding(
                     get: { loginOn },
                     set: { on in
                         do { try on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() } catch { NSLog("開機啟動設定失敗：\(error)") }
                         loginOn = SMAppService.mainApp.status == .enabled
                     })).labelsHidden().toggleStyle(.switch) }
-                row("錄音鍵", "沒有 Fn 鍵的外接鍵盤，可以改用右邊的 ⌘ 或 ⌥。") { Picker("錄音鍵", selection: $store.settings.recordKey) {
+                row("錄音鍵") { Picker("錄音鍵", selection: $store.settings.recordKey) {
                     ForEach(RecordKey.allCases, id: \.self) { Text($0.name).tag($0) }
                 }.labelsHidden().fixedSize() }
                 .onChange(of: store.settings.recordKey) { _, v in Speakin.shared.hotkey.key = v }
-                row("錄音的按法", "⌥⇧V 可以再貼一次上一句。") { Picker("錄音的按法", selection: $store.settings.fnMode) {
+                row("錄音的按法") { Picker("錄音的按法", selection: $store.settings.fnMode) {
                     Text("按住講放開結束，或點一下免持").tag(FnMode.both)
                     Text("按一下開始，再按一下結束").tag(FnMode.tap)
                     Text("按住講，放開結束").tag(FnMode.hold)
                 }.labelsHidden().fixedSize() }
                 .onChange(of: store.settings.fnMode) { _, v in Speakin.shared.hotkey.mode = v }
-                row("不在 Dock 顯示", "只留上方選單列的圖示。") { Toggle("不在 Dock 顯示", isOn: $store.settings.hideDock).labelsHidden().toggleStyle(.switch) }
+                row("不在 Dock 顯示") { Toggle("不在 Dock 顯示", isOn: $store.settings.hideDock).labelsHidden().toggleStyle(.switch) }
                     .onChange(of: store.settings.hideDock) { _, v in
                         NSApp.setActivationPolicy(v ? .accessory : .regular)
                         NSApp.activate(ignoringOtherApps: true)   // 切換後視窗會被丟到後面，拉回來
                     }
-                row("提示音", "開始錄音時響一聲。") { Toggle("提示音", isOn: $store.settings.sounds).labelsHidden().toggleStyle(.switch) }
-                row("麥克風", "講講看，下面的音量條要過那條線才聽得到你。") { Picker("麥克風", selection: $store.settings.mic) {
+                row("提示音") { Toggle("提示音", isOn: $store.settings.sounds).labelsHidden().toggleStyle(.switch) }
+                row("麥克風") { Picker("麥克風", selection: $store.settings.mic) {
                     Text("跟系統設定").tag(String?.none)
                     ForEach(SystemAudio.inputs, id: \.uid) { Text($0.name).tag(Optional($0.uid)) }
                 }.labelsHidden().fixedSize() }
                 .onChange(of: store.settings.mic) { _, _ in Speakin.shared.applyMic() }
                 if let uid = store.settings.mic, SystemAudio.device(uid: uid) == nil {
-                    Text("選的麥克風沒接上，先用系統預設的。").font(.caption).foregroundStyle(brand)
+                    Text("選的麥克風沒接上，改用系統預設。").font(.caption).foregroundStyle(brand)
                 }
                 MicMeter(mic: store.settings.mic)
-                row("用藍牙耳機時改用內建麥克風", "AirPods 當麥克風會切成通話模式，音樂變很糊。只在「跟系統設定」時有用。") { Toggle("用藍牙耳機時改用內建麥克風", isOn: $store.settings.avoidBluetooth).labelsHidden().toggleStyle(.switch) }
+                row("用藍牙耳機時改用內建麥克風") { Toggle("用藍牙耳機時改用內建麥克風", isOn: $store.settings.avoidBluetooth).labelsHidden().toggleStyle(.switch) }
                     .onChange(of: store.settings.avoidBluetooth) { _, _ in Speakin.shared.applyMic() }
-                row("麥克風常開", "按下錄音鍵前 0.45 秒的聲音也收得到，句首不漏字。代價是右上角橘點一直亮；聲音只留在記憶體，不會存檔。") { Toggle("麥克風常開", isOn: $store.settings.micAlwaysOn).labelsHidden().toggleStyle(.switch) }
+                row("麥克風常開", "句首不漏字，但橘點會一直亮。") { Toggle("麥克風常開", isOn: $store.settings.micAlwaysOn).labelsHidden().toggleStyle(.switch) }
                     .onChange(of: store.settings.micAlwaysOn) { _, _ in Speakin.shared.applyMic() }
-                row("錄音時把其他聲音靜音", "音樂、影片在錄音時先靜音，講完自動恢復。") { Toggle("錄音時把其他聲音靜音", isOn: $store.settings.muteOthers).labelsHidden().toggleStyle(.switch) }
+                row("錄音時把其他聲音靜音") { Toggle("錄音時把其他聲音靜音", isOn: $store.settings.muteOthers).labelsHidden().toggleStyle(.switch) }
             } header: { Label("一般", systemImage: "gearshape") }
             Section {
-                row("自動潤稿", "關掉就直接貼辨識結果，文字不會離開電腦。") { Toggle("自動潤稿", isOn: $store.settings.polish).labelsHidden().toggleStyle(.switch) }
+                row("自動潤稿", "關掉時文字不會離開電腦。") { Toggle("自動潤稿", isOn: $store.settings.polish).labelsHidden().toggleStyle(.switch) }
                 if store.settings.polish {
-                    AgentStatus()
-                    row("潤稿方式", "「保留原話」盡量照你講的；「整理通順」會把句子理順。") { Picker("潤稿方式", selection: $store.settings.smooth) {
+                    row("潤稿方式") { Picker("潤稿方式", selection: $store.settings.smooth) {
                         Text("保留原話").tag(false)
                         Text("整理通順").tag(true)
                     }.labelsHidden().fixedSize() }
-                    row("用什麼潤稿", polishNote ?? "用你電腦上已經登入的 AI 工具。") { Picker("用什麼潤稿", selection: $store.settings.model) {
+                    row("潤稿工具") { Picker("潤稿工具", selection: $store.settings.model) {
                         Text("自動").tag("auto")
                         ForEach(Agent.allCases.filter { agents?[$0] != nil }, id: \.self) { a in
-                            Text(a.name + (a == .claude ? "（最快）" : "") + (agents?[a] == true ? "" : "（沒登入）")).tag(a == .claude ? "haiku" : a.rawValue)
+                            Text(a.name + (agents?[a] == true ? "" : "（未登入）")).tag(a == .claude ? "haiku" : a.rawValue)
                         }
-                        if store.settings.model == "sonnet" { Text("Claude Code（Sonnet，較慢）").tag("sonnet") }
-                        Text("本機（不上網，較慢）").tag("qwen")
+                        if store.settings.model == "sonnet" { Text("Claude Code（Sonnet）").tag("sonnet") }
+                        Text("本機").tag("qwen")
                     }.labelsHidden().fixedSize() }
                     if store.settings.model == "qwen" { localModel }
-                    row("參考畫面上的字", "讓辨識和潤稿知道你前面寫了什麼；個資和金鑰會先遮掉。") { Toggle("參考畫面上的字", isOn: $store.settings.context).labelsHidden().toggleStyle(.switch) }
-                    row("智慧建議", "每 7 天用上面選的工具看一次最近講的話，找出常被聽錯的詞，放在字典頁讓你決定要不要加。") { Toggle("智慧建議", isOn: $store.settings.smartSuggest).labelsHidden().toggleStyle(.switch) }
+                    AgentStatus(compact: true)
+                    row("參考畫面上的字", "個資和金鑰會先遮掉。") { Toggle("參考畫面上的字", isOn: $store.settings.context).labelsHidden().toggleStyle(.switch) }
+                    row("智慧建議", "每週找出常聽錯的詞，放到字典頁。") { Toggle("智慧建議", isOn: $store.settings.smartSuggest).labelsHidden().toggleStyle(.switch) }
                 }
             } header: { Label("潤稿", systemImage: "wand.and.stars") }
             .onAppear { watch.refresh() }
             Section {
-                row("貼上後保留在剪貼簿", "關著時會把你原本複製的東西還原。") { Toggle("貼上後保留在剪貼簿", isOn: $store.settings.keepClipboard).labelsHidden().toggleStyle(.switch) }
-                row("貼上後自動按 Enter 送出", "聊天、AI 對話框講完就直接送出。寫文件時會多一個換行，用不到就關掉。") { Toggle("貼上後自動按 Enter 送出", isOn: $store.settings.autoEnter).labelsHidden().toggleStyle(.switch) }
+                row("貼上後保留在剪貼簿") { Toggle("貼上後保留在剪貼簿", isOn: $store.settings.keepClipboard).labelsHidden().toggleStyle(.switch) }
+                row("貼上後自動按 Enter 送出") { Toggle("貼上後自動按 Enter 送出", isOn: $store.settings.autoEnter).labelsHidden().toggleStyle(.switch) }
             } header: { Label("貼上", systemImage: "doc.on.clipboard") }
             Section {
-                row("歷史紀錄和錄音保留", "講的內容常有公司資料，只留需要的天數。改短會馬上刪掉比較舊的，刪了救不回來。設成「不存」之後的錄音也不存；已經存的要到歷史紀錄自己刪。") { Picker("歷史紀錄和錄音保留", selection: $store.settings.historyDays) {
+                row("歷史紀錄和錄音保留", "改短會立刻刪除較舊的紀錄。") { Picker("歷史紀錄和錄音保留", selection: $store.settings.historyDays) {
                     Text("一直留").tag(Int?.none)
                     Text("90 天").tag(Int?.some(90))
                     Text("30 天").tag(Int?.some(30))
@@ -804,7 +787,7 @@ struct SettingsView: View {
                 } header: { Label("語音辨識", systemImage: "waveform") }
             }
             Section {
-                row("按 Fn 跳出表情符號", "把「按下 🌐 鍵時」改成「不執行任何動作」。Typeless 開著也會搶 Fn 鍵。") {
+                row("按 Fn 跳出表情符號", "把「按下 🌐 鍵時」改成「不執行任何動作」。") {
                     Button("打開鍵盤設定") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!) }
                 }
             } header: { Label("Fn 鍵沒反應", systemImage: "questionmark.circle") }
@@ -871,13 +854,16 @@ struct MicMeter: View {
 /// 潤稿用的 coding agent 連接狀態：已連接／裝了沒登入／沒裝。設定、首頁、引導共用
 struct AgentStatus: View {
     @ObservedObject var watch = AgentWatch.shared
+    var compact = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("潤稿用的 AI 工具").font(.headline)
-                Spacer()
-                if watch.checking { ProgressView().controlSize(.small); Text("偵測中…").font(.caption).foregroundStyle(.secondary) }
-                else { Button("重新偵測") { watch.refresh() }.controlSize(.small) }
+            if !compact {   // 設定頁放在「潤稿工具」下面，不用標題；切回 App 會自動重新偵測
+                HStack {
+                    Text("潤稿用的 AI 工具").font(.headline)
+                    Spacer()
+                    if watch.checking { ProgressView().controlSize(.small) }
+                    else { Button("重新偵測") { watch.refresh() }.controlSize(.small) }
+                }
             }
             ForEach(Agent.allCases, id: \.self) { a in
                 let s = watch.ready?[a]   // nil = 沒裝
@@ -894,7 +880,7 @@ struct AgentStatus: View {
                 }.font(.callout)
             }
             if watch.ready != nil, !watch.anyReady {
-                Text("沒有已登入的 AI 工具：潤稿只能用本機模型，或只貼原話。建議登入 Claude Code。")
+                Text("沒有登入任何 AI 工具，只能用本機模型或貼原話。")
                     .font(.callout).foregroundStyle(brand).fixedSize(horizontal: false, vertical: true)
             }
         }
