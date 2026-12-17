@@ -100,7 +100,15 @@ enum Agent: String, CaseIterable {
     var name: String { switch self { case .claude: "Claude Code"; case .codex: "Codex"; case .agy: "Antigravity" } }
     var model: String { switch self { case .claude: "haiku"; case .codex: "gpt-6-luna"; case .agy: "gemini-3.8-flash-low" } }
     /// 沒登入時教使用者怎麼登入（終端機指令）
-    var login: String { switch self { case .claude: "claude auth login"; case .codex: "codex login"; case .agy: "agy" } }
+    private var loginArgs: String { switch self { case .claude: "auth login"; case .codex: "login"; case .agy: "" } }
+    /// 開終端機跑登入指令。寫成 .command 檔交給「終端機」開，不用跟使用者要控制其他 App 的權限
+    func openLogin() {
+        guard let path else { return }
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("speakin-login-\(rawValue).command")
+        try? "#!/bin/zsh -l\n'\(path)' \(loginArgs)\n".write(to: f, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.path)
+        NSWorkspace.shared.open(f)
+    }
 
     nonisolated static let home = FileManager.default.homeDirectoryForCurrentUser.path
     /// App 從 Finder 開沒有 PATH，自己找常見的安裝位置

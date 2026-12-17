@@ -856,32 +856,34 @@ struct AgentStatus: View {
     @ObservedObject var watch = AgentWatch.shared
     var compact = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if !compact {   // 設定頁放在「潤稿工具」下面，不用標題；切回 App 會自動重新偵測
                 HStack {
-                    Text("潤稿用的 AI 工具").font(.headline)
+                    Text("潤稿用的 AI 工具（CLI）").font(.headline)
                     Spacer()
                     if watch.checking { ProgressView().controlSize(.small) }
                     else { Button("重新偵測") { watch.refresh() }.controlSize(.small) }
                 }
+            }
+            if watch.ready != nil, !watch.anyReady {
+                Label(Agent.auto() == "qwen" ? "沒有已登入的 CLI，改用本機模型潤稿（較慢）。" : "沒有已登入的 CLI，不會潤稿，只貼辨識原話。",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(brand).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(Agent.allCases, id: \.self) { a in
                 let s = watch.ready?[a]   // nil = 沒裝
                 HStack(spacing: 8) {
                     Image(systemName: s == true ? "checkmark.circle.fill" : s == false ? "exclamationmark.circle.fill" : "circle.dashed")
                         .foregroundStyle(s == true ? .green : s == false ? .orange : .secondary)
-                    Text(a.name).frame(width: 96, alignment: .leading)
-                    Group {
-                        if watch.ready == nil { Text("—") }
-                        else if s == true { Text("已連接").foregroundStyle(.green) }
-                        else if s == false { Text("未登入，終端機執行 ") + Text(a.login).monospaced() }
-                        else { Text("未安裝") }
-                    }.foregroundStyle(.secondary).textSelection(.enabled)
-                }.font(.callout)
-            }
-            if watch.ready != nil, !watch.anyReady {
-                Text("沒有登入任何 AI 工具，只能用本機模型或貼原話。")
-                    .font(.callout).foregroundStyle(brand).fixedSize(horizontal: false, vertical: true)
+                    Text(a.name)
+                    Text(a.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 4).fill(.secondary.opacity(0.15)))
+                    Spacer()
+                    if watch.ready == nil { ProgressView().controlSize(.small) }
+                    else if s == true { Text("已登入").foregroundStyle(.green) }
+                    else if s == false { Text("未登入").foregroundStyle(.orange); Button("登入") { a.openLogin() }.controlSize(.small) }
+                    else { Text("未安裝").foregroundStyle(.secondary) }
+                }
             }
         }
     }

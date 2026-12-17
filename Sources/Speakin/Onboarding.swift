@@ -260,7 +260,7 @@ struct Onboarding: View {
 
     /// 潤稿要靠使用者電腦上已登入的 coding agent；沒有的話講清楚只會貼原話
     private var agent: some View {
-        page("連接 AI 工具", "") {
+        page("登入 AI 工具", "") {
             AgentStatus().padding(12).background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.06)))
             HStack(spacing: 16) {
                 Spacer()

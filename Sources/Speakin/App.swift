@@ -134,8 +134,8 @@ struct MenuContent: View {
         // 平常不放提示（按法在設定頁寫了）；只在有狀況或錄音中才多一行
         if !u.hotkeyReady { Text("等待輔助使用權限…"); Divider() }
         if store.settings.polish, let r = watch.ready {
-            if let a = Agent.allCases.first(where: { r[$0] == true }) { Text("潤稿：\(a.name) 已連接") }
-            else { Button("⚠️ 潤稿未連接 AI 工具") { show("設定") } }
+            if let a = Agent.allCases.first(where: { r[$0] == true }) { Text("潤稿：\(a.name) 已登入") }
+            else { Button("⚠️ 沒有已登入的 CLI，不會潤稿") { show("設定") } }
             Divider()
         }
         if u.state == .recording {
