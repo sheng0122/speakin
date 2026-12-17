@@ -339,7 +339,7 @@ struct HistoryView: View {
     var body: some View {
         let shown = store.history.reversed().filter { Store.matches($0, query, store.dict) }
         let days = Dictionary(grouping: shown) { Calendar.current.startOfDay(for: $0.date) }.sorted { $0.key > $1.key }
-        // 參考 Typeless：左欄時間、右邊文字；按鈕平常藏起來，滑鼠移上去才出現，一天一張卡片
+        // 左欄時間、右邊文字；按鈕平常藏起來，滑鼠移上去才出現，一天一張卡片
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .firstTextBaseline) {
@@ -489,7 +489,7 @@ struct DictView: View {
     @State private var picked: Set<UUID> = []   // 勾選起來一次刪
     @State private var removed: [(Int, DictEntry)] = []   // 剛刪掉的，5 秒內可以復原
 
-    /// 參考 Typeless：平常只有圖示和詞；滑鼠移上去才出現「⋯」選單和勾選框，勾了就能一次刪很多個
+    /// 平常只有圖示和詞；滑鼠移上去才出現「⋯」選單和勾選框，勾了就能一次刪很多個
     private func chip(_ e: DictEntry) -> some View {
         let on = hovered == e.id || picked.contains(e.id) || !picked.isEmpty
         return HStack(spacing: 10) {

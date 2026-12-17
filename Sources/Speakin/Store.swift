@@ -71,7 +71,7 @@ struct Settings: Codable, Equatable {
     var avoidBluetooth = true   // 系統預設是藍牙耳機時改用內建麥克風（AirPods 才不會切成通話音質）
     var autoEnter = false   // 貼上後自動按 Enter 送出
     var hideDock = false    // 不在 Dock 顯示，只留選單列圖示
-    var smooth = false   // 潤稿模式：false = 忠於原話，true = 理順句子（比較像 Typeless）
+    var smooth = false   // 潤稿模式：false = 忠於原話，true = 理順句子（刪贅詞、調語序，比較好讀）
 
     init() {}
     func encode(to e: Encoder) throws {

@@ -57,7 +57,7 @@ private let tools = "/opt/homebrew/bin"   // App 從 Finder 開沒有 PATH，直
 }
 
 /// 能拿來潤稿的 coding agent（用使用者自己的訂閱登入，不用 API key）。
-/// 模型照 2026-11-03 測試挑最快的（eval/typeless/2026-11-03-agents-report.md）：Claude 中位 0.9 秒，Codex、Antigravity 約 1.8 秒。
+/// 模型照 2026-11-03 測試挑最快的：Claude 中位 0.9 秒，Codex、Antigravity 約 1.8 秒。
 enum Agent: String, CaseIterable {
     case claude, codex, agy
 
@@ -178,7 +178,7 @@ enum Agent: String, CaseIterable {
     3. 電子報下週要發嗎？
     """
 
-    /// 理順句子模式：多一條原則（連停頓用的連接詞也刪、可以調語序，Typeless 的風格）和一個範例，其他把關不變
+    /// 理順句子模式：多一條原則（連停頓用的連接詞也刪、可以調語序）和一個範例，其他把關不變
     nonisolated static let smoothRule = rule.replacingOccurrences(of: "\n範例\n", with: """
 
     6. 理順句子：句首、句子之間當停頓用的「然後、就是、那、對、好」和句尾的「就是這樣」也刪；可以補「所以、關於、除了」這類連接字、調整語序，讓它像寫出來的。但不改意思、不加資訊；「那個字」「這個功能」這種有指東西的要留。
