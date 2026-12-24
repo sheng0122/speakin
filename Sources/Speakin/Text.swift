@@ -92,6 +92,27 @@ enum TextFix {
         return first.map { String(y[$0...last]) }
     }
 
+    /// 念起來像不像：中文先轉拼音，再比拼法差幾個字母。聽錯的字發音會像（有金曜→有金鑰、candy→Sandy），
+    /// 改內容的不像（咖啡→cloudflare、厲害→utm）。差的字母不超過六成算像（理由→Leo 剛好 0.6）；
+    /// 中文改成英文時拼音跟英文拼法本來就差很多（諾訊→Notion、雷蒙→Raymond），放寬到七成五
+    static func soundsAlike(_ a: String, _ b: String) -> Bool {
+        func sound(_ s: String) -> [Character] {
+            let m = NSMutableString(string: s.lowercased())
+            CFStringTransform(m, nil, kCFStringTransformMandarinLatin, false)
+            CFStringTransform(m, nil, kCFStringTransformStripCombiningMarks, false)
+            return Array(String(m).filter { $0.isLetter || $0.isNumber })
+        }
+        let x = sound(a), y = sound(b)
+        guard !x.isEmpty, !y.isEmpty else { return false }
+        var d = Array(0...y.count)   // 編輯距離，一列一列算
+        for i in 1...x.count {
+            var prev = d[0]; d[0] = i
+            for j in 1...y.count { (prev, d[j]) = (d[j], min(d[j] + 1, d[j - 1] + 1, prev + (x[i - 1] == y[j - 1] ? 0 : 1))) }
+        }
+        func cjk(_ s: String) -> Bool { s.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }
+        return Double(d[y.count]) <= (cjk(a) == cjk(b) ? 0.6 : 0.75) * Double(max(x.count, y.count))
+    }
+
     static func diffPairs(_ a: String, _ b: String) -> [(String, String)] {
         let x = Array(a.prefix(400)), y = Array(b.prefix(400))
         let n = x.count, m = y.count

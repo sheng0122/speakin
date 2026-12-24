@@ -218,6 +218,9 @@ struct Settings: Codable, Equatable {
     nonisolated static func looksLikeFix(_ w: String, _ r: String) -> Bool {
         // 只改了數字（90→95、三點→四點）是改內容，不是聽錯
         if w.filter({ !$0.isNumber }) == r.filter({ !$0.isNumber }) { return false }
+        // 只刪字或只補字是改內容（過來這個 mars→過來這）；發音不像也是（咖啡→cloudflare）
+        if w.lowercased().contains(r.lowercased()) || r.lowercased().contains(w.lowercased()) { return false }
+        if !TextFix.soundsAlike(w, r) { return false }
         guard !(w + r).contains(where: \.isASCII) else { return true }
         guard w.count == r.count else { return false }
         return zip(w, r).filter { $0 != $1 }.count <= max(1, r.count / 2)
