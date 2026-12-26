@@ -164,14 +164,14 @@ struct HomeView: View {
     @ObservedObject private var watch = AgentWatch.shared
 
     var body: some View {
-        let shown = store.history.filter { !$0.text.isEmpty && (range == 0 || $0.date > Date().addingTimeInterval(-Double(range) * 86400)) }
-        let words = shown.reduce(0) { $0 + TextFix.wordCount($1.text) }
+        let shown = UsageStat.recent(store.usage, days: range)
+        let words = shown.reduce(0) { $0 + $1.words }
         let talk = shown.reduce(0) { $0 + $1.seconds }
         let zones = Zone.tally(shown)
         // 語速 = 字數 ÷ 有聲音的時間；舊紀錄沒記有聲秒數，不算；不到 2 秒的錄音太短，不算
         let paced = shown.filter { ($0.voiced ?? 0) >= 2 }
         let voicedSec = paced.reduce(0) { $0 + ($1.voiced ?? 0) }
-        let pace = voicedSec > 0 ? Int((Double(paced.reduce(0) { $0 + TextFix.wordCount($1.text) }) / voicedSec * 60).rounded()) : 0
+        let pace = voicedSec > 0 ? Int((Double(paced.reduce(0) { $0 + $1.words }) / voicedSec * 60).rounded()) : 0
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Picker("期間", selection: $range) {
@@ -244,7 +244,7 @@ struct Zone {
         let a = app.lowercased(), words = a.split { !$0.isLetter && !$0.isNumber }.map(String.init)
         return table.first { $0.1.contains { k in k.allSatisfy(\.isASCII) ? words.contains(k) : a.contains(k) } }?.0 ?? "其他"
     }
-    static func tally(_ h: [HistoryItem]) -> [Zone] {
+    static func tally(_ h: [UsageStat]) -> [Zone] {
         Dictionary(grouping: h) { of($0.app) }.map { name, items in
             let apps = Dictionary(grouping: items, by: \.app).filter { !$0.key.isEmpty }.map { ($0.key, $0.value.count) }.sorted { $0.1 > $1.1 }
             return Zone(name: name, count: items.count, apps: apps)
@@ -344,7 +344,7 @@ struct HistoryView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("歷史紀錄").font(.system(size: 28, weight: .bold))
                     Spacer()
-                    if !store.history.isEmpty { Button("全部清除") { clearAll = true }.buttonStyle(.borderless).foregroundStyle(.secondary) }
+                    if !store.history.isEmpty || !store.past.isEmpty { Button("全部清除") { clearAll = true }.buttonStyle(.borderless).foregroundStyle(.secondary) }
                 }
                 // 搜尋框放在標題下面，不放視窗最上面
                 HStack(spacing: 8) {
@@ -378,7 +378,7 @@ struct HistoryView: View {
         }
         .confirmationDialog("全部清除？", isPresented: $clearAll) {
             Button("全部清除（\(store.history.count) 筆）", role: .destructive) { store.deleteHistory() }
-        } message: { Text("文字和錄音都會刪掉，刪了救不回來。字典不會動。") }
+        } message: { Text("文字、錄音和首頁的統計都會刪掉，刪了救不回來。字典不會動。") }
         .sheet(item: $editing) { h in
             VStack(alignment: .leading, spacing: 12) {
                 Text("修正這筆").font(.title3.bold())
@@ -770,7 +770,7 @@ struct SettingsView: View {
                 row("貼上後自動按 Enter 送出") { Toggle("貼上後自動按 Enter 送出", isOn: $store.settings.autoEnter).labelsHidden().toggleStyle(.switch) }
             } header: { Label("貼上", systemImage: "doc.on.clipboard") }
             Section {
-                row("歷史紀錄和錄音保留", "改短會立刻刪除較舊的紀錄。") { Picker("歷史紀錄和錄音保留", selection: $store.settings.historyDays) {
+                row("歷史紀錄和錄音保留", "改短會立刻刪除較舊的紀錄，首頁的統計數字會留著。") { Picker("歷史紀錄和錄音保留", selection: $store.settings.historyDays) {
                     Text("一直留").tag(Int?.none)
                     Text("90 天").tag(Int?.some(90))
                     Text("30 天").tag(Int?.some(30))

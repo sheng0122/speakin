@@ -273,6 +273,12 @@ enum SelfTest {
             DB(f).sync(old: [a, b], new: [c])
             let got: [HistoryItem] = DB(f).all()
             check(got.map(\.text) == ["改過"] && got.first?.id == b.id, "紀錄存進資料庫、改一筆、刪一筆，重開還在")
+            let now = Date()
+            func at(_ days: Double, _ text: String) -> HistoryItem { HistoryItem(date: now.addingTimeInterval(-days * 86400), app: "LINE", raw: text, text: text, seconds: 3, latency: 0) }
+            let r = Store.expire([at(60, "六十天前"), at(20, "二十天"), at(19, ""), at(1, "昨天")], before: now.addingTimeInterval(-7 * 86400))
+            DB(f).sync(old: [], new: r.past)
+            let all = (DB(f).all() as [UsageStat]) + r.keep.map(UsageStat.init)
+            check(r.keep.map(\.text) == ["昨天"] && [7, 30, 0].map { d in UsageStat.recent(all, days: d, now: now).reduce(0) { $0 + $1.words } } == [2, 5, 9], "紀錄過期後，這週、這個月、全部的統計各算各的")
             let d1 = DictEntry(term: "甲"), d2 = DictEntry(term: "乙")
             DB(f).sync(old: [], new: [d2, d1])
             check((DB(f).all() as [DictEntry]).map(\.term) == ["乙", "甲"], "字典存進資料庫，順序不變")

@@ -38,6 +38,16 @@ struct HistoryItem: Codable, Identifiable, Equatable, Rowable {
     var voiced: Double?   // 錄音裡有聲音的秒數（扣掉停頓），算語速用；舊紀錄沒有
 }
 
+/// 首頁統計用的數字，不含講了什麼。紀錄過期刪掉後留這個，「這個月」「全部」才算得到
+struct UsageStat: Codable, Identifiable, Equatable, Rowable {
+    var id: UUID, date: Date, app: String, words: Int, seconds: Double, voiced: Double?
+    init(_ h: HistoryItem) { id = h.id; date = h.date; app = h.app; words = h.words; seconds = h.seconds; voiced = h.voiced }
+    /// 最近幾天的；0 = 全部
+    static func recent(_ all: [UsageStat], days: Int, now: Date = Date()) -> [UsageStat] {
+        days == 0 ? all : all.filter { $0.date > now.addingTimeInterval(-Double(days) * 86400) }
+    }
+}
+
 /// tap = 按一下開始、再按一下結束；hold = 按住講、放開結束；both = 按住講放開結束，點一下就免持、再點一下結束
 enum FnMode: String, Codable { case tap, hold, both }
 
@@ -126,6 +136,9 @@ struct Settings: Codable, Equatable {
     @Published var dict: [DictEntry] { didSet { db.sync(old: oldValue, new: dict) } }
     @Published var lastLearned: [(wrong: String, right: String)] = []
     @Published var history: [HistoryItem] { didSet { db.sync(old: oldValue, new: history) } }
+    @Published var past: [UsageStat] { didSet { db.sync(old: oldValue, new: past) } }   // 已過期紀錄的統計
+    /// 首頁統計：過期的＋還在的
+    var usage: [UsageStat] { past + history.filter { !$0.text.isEmpty }.map(UsageStat.init) }
     private let db: DB
     @Published var settings: Settings { didSet { save("settings", settings) } }
 
@@ -148,6 +161,7 @@ struct Settings: Codable, Equatable {
         }
         dict = open("dict", [])   // 新使用者字典是空的，自己加
         history = open("history", [])
+        past = db.all()
         settings = load("settings") ?? Settings()
     }
 
@@ -169,17 +183,25 @@ struct Settings: Codable, Equatable {
         pruneHistory()
     }
 
-    /// 刪紀錄連錄音資料夾一起刪；ids 給 nil 就是全部清掉
+    /// 刪紀錄連錄音資料夾一起刪；ids 給 nil 就是全部清掉（統計也清）
     func deleteHistory(_ ids: Set<UUID>? = nil) {
         let gone = history.filter { ids?.contains($0.id) ?? true }
         for h in gone { if let s = h.session { try? FileManager.default.removeItem(at: Store.logDir.appendingPathComponent(s)) } }
         history.removeAll { ids?.contains($0.id) ?? true }
+        if ids == nil { past = [] }
+    }
+
+    /// 過期的紀錄只留統計數字，文字不留；沒辨識到字的不算
+    nonisolated static func expire(_ h: [HistoryItem], before cut: Date) -> (keep: [HistoryItem], past: [UsageStat]) {
+        (h.filter { $0.date >= cut }, h.filter { $0.date < cut && !$0.text.isEmpty }.map(UsageStat.init))
     }
 
     func pruneHistory() {
         guard let days = settings.historyDays else { return }
         let cut = Date().addingTimeInterval(-Double(days) * 86400)
-        if history.contains(where: { $0.date < cut }) { history.removeAll { $0.date < cut } }
+        let r = Self.expire(history, before: cut)
+        if !r.past.isEmpty { past += r.past }   // 先存統計再刪紀錄，中途當掉也不會少算
+        if r.keep.count < history.count { history = r.keep }
         SessionLog.prune(olderThan: cut)
     }
 
@@ -348,6 +370,7 @@ protocol Rowable: Codable, Identifiable, Equatable where ID == UUID {
     var words: Int { get }
 }
 extension HistoryItem { static let table = "history"; var sortKey: Double { date.timeIntervalSince1970 }; var words: Int { TextFix.wordCount(text) } }
+extension UsageStat { static let table = "past"; var sortKey: Double { date.timeIntervalSince1970 } }
 extension DictEntry { static let table = "dict"; var sortKey: Double { 0 }; var words: Int { 0 } }
 
 final class DB {
@@ -355,7 +378,7 @@ final class DB {
 
     init(_ url: URL) {
         sqlite3_open(url.path, &db)
-        for t in [HistoryItem.table, DictEntry.table] {
+        for t in [HistoryItem.table, DictEntry.table, UsageStat.table] {
             exec("CREATE TABLE IF NOT EXISTS \(t) (id TEXT PRIMARY KEY, n INTEGER, sort REAL, words INTEGER, json BLOB)")
         }
         exec("CREATE INDEX IF NOT EXISTS history_sort ON history(sort)")
