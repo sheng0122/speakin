@@ -231,9 +231,11 @@ enum Agent: String, CaseIterable {
     """
 
     /// 理順句子模式：多一條原則（連停頓用的連接詞也刪、可以調語序）和一個範例，其他把關不變
-    nonisolated static let smoothRule = rule.replacingOccurrences(of: "\n範例\n", with: """
+    /// 2026-12-31 長口述 59 題、Fable 盲評各兩次：放寬「逐句整理」、可濃縮拖沓講法、「A，就是 B」只留 B，贏 29 輸 15／28 輸 14（eval/longpipe）
+    nonisolated static let smoothRule = rule.replacingOccurrences(of: "逐句整理，不摘要", with: "不摘要").replacingOccurrences(of: "\n範例\n", with: """
 
-    6. 理順句子：句首、句子之間當停頓用的「然後、就是、那、對、好」和句尾的「就是這樣」也刪；可以補「所以、關於、除了」這類連接字、調整語序，讓它像寫出來的。但不改意思、不加資訊；「那個字」「這個功能」這種有指東西的要留。
+    6. 理順句子：句首、句子之間當停頓用的「然後、就是、那、對、好」和句尾的「就是這樣」也刪；可以補「所以、關於、除了」這類連接字、調整語序，讓它像寫出來的；同一件事講得拖沓、繞圈的（「它的執行效果裡面就是代表說它會有」「這些東西都是要用一個流程來做這件事情」），濃縮成一句直接的書面語（「它會有」「這些東西都要用一個流程來做」）。但不改意思、不加資訊，人名、數字、要求、問題都要留；「那個字」「這個功能」這種有指東西的要留。
+    7. 補充說清楚的只留清楚的版本：「A，就是 B」「A，我是說 B」裡 B 是把 A 講得更具體（同一件事），只留 B（「那個時間，就是開會的時間要改」→「開會的時間要改」；「寄給那個人，就是業務窗口」→「寄給業務窗口」）。B 是另一件事時兩個都留。
 
     範例
     <逐字稿>你看我覺得這次的上線有點問題就是第一那個登入頁面會一直跳掉然後然後再來就是嗯付款的部分付款的部分也沒有也沒有通知就是這樣</逐字稿>
@@ -277,6 +279,19 @@ enum Agent: String, CaseIterable {
     我們下週要開會討論一下。
     """
 
+    /// 評測用：環境變數指到規則檔，換指令不用重新編譯
+    nonisolated static func envRule(_ k: String) -> String? { ProcessInfo.processInfo.environment[k].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } }
+
+    /// 理順模式的全文整理：多刪贅字、改口只留最後版本、可濃縮成書面語（實測見 smoothRule）
+    nonisolated static let smoothTidyRule = tidyRule
+        .replacingOccurrences(of: "2. 接縫：句子被切斷、標點錯、段落開頭的「然後」「就是」這類停頓詞，修順。", with: """
+        2. 接縫和贅字：句子被切斷、標點錯的，修順。當停頓用的「然後、就是、那、對、好」（句首和句子之間）、句尾的「嘛、哦、喔」、「就是這樣」都刪；「那個字」「這個功能」這種有指東西的要留。
+        3. 改口：講者講到一半換了說法，只留最後的版本（「把那個時間，就是開會的時間改到下午」→「把開會的時間改到下午」；「報名頁會有一個按鈕叫做，會有一個表單讓人填 email」→「報名頁會有一個表單讓人填 email」；「先寄給業務，不對，先寄給客服」→「先寄給客服」）。轉述別人的「不對」、附加問句「對不對」不是改口，要留。
+        4. 理順：可以補「所以、另外、包括」這類連接字、調整語序，讓長句像寫出來的；同一件事講得拖沓、繞圈的，濃縮成一句直接的書面語；但不改意思、不加資訊。
+        """)
+        .replacingOccurrences(of: "3. 重複：", with: "5. 重複：").replacingOccurrences(of: "4. 沒潤到的塊：", with: "6. 沒潤到的塊：").replacingOccurrences(of: "5. 聽錯的字：", with: "7. 聽錯的字：")
+        .replacingOccurrences(of: "- 摘要、合併成重點、改寫成你的說法。每一句的意思都要留，順序不變。", with: "- 摘要、合併成重點、刪掉資訊。可以把口語改寫成書面語、把拖沓繞圈的講法濃縮成一句，但每個意思和資訊（人名、數字、要求、問題）都要留，順序不變。")
+
     var smooth = false
     var ruleOverride: String?   // 測試用：Speakin --polish haiku --rule 檔案，換潤稿指令不用重新編譯
     private var proc: Process?
@@ -297,7 +312,7 @@ enum Agent: String, CaseIterable {
     /// 錄音一開始就叫，讓模型在你講話時先暖機
     func prepare(model m: String, fresh: Bool = false, retry: Bool = true) {
         touch()
-        let r = ruleOverride ?? (smooth ? Self.smoothRule : Self.rule)
+        let r = ruleOverride ?? Self.envRule(smooth ? "SPEAKIN_SMOOTH_RULE" : "SPEAKIN_RULE") ?? (smooth ? Self.smoothRule : Self.rule)
         if proc?.isRunning == true, m == model, r == ruleUsed, turns < 40, !(fresh && turns > 0) { return }
         kill()
         guard let a = Agent.of(m), let bin = a.path else { return }

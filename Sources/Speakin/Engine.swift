@@ -363,7 +363,7 @@ import AVFoundation
         guard helpers.isEmpty, runSettings.polish, runSettings.model != "qwen", Date().timeIntervalSince(started) > 20 else { return }
         helpers = (0..<2).map { _ in let p = Polisher(); p.smooth = runSettings.smooth; p.prepare(model: lm.chunk, fresh: true); return p }
         polisher.prepare(model: lm.chunk)
-        let t = Polisher(); t.ruleOverride = Polisher.tidyRule; t.prepare(model: lm.tidy, fresh: true); tidier = t
+        let t = Polisher(); t.ruleOverride = Polisher.envRule("SPEAKIN_TIDY_RULE") ?? (runSettings.smooth ? Polisher.smoothTidyRule : Polisher.tidyRule); t.prepare(model: lm.tidy, fresh: true); tidier = t
     }
 
     /// 段與段接起來：清單換行、英文之間補空白，其他直接接
@@ -559,6 +559,15 @@ import AVFoundation
             do { t = try await asr.transcribe(s, prompt: store.asrTerms) } catch { t = "失敗：\(error.localizedDescription)" }
             print(String(format: "%@\t%.2f\t%@", p, Date().timeIntervalSince(t0), t))
         }
+    }
+
+    /// 評測用：一段辨識原文走跟放開後一樣的潤稿（長文分塊＋全文整理），不用等錄音
+    func runText(_ raw: String) async -> String {
+        runSettings = store.settings; app = "TextEdit"; context = ""; screen = ""
+        reset(); started = Date(timeIntervalSinceNow: -30)
+        pieces = [Task { raw }]
+        startHelpers()
+        return await collect().text
     }
 
     func runFile(_ path: String) async {

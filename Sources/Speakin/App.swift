@@ -225,6 +225,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if args.contains("--long") {   // 評測用：stdin 每行一段辨識原文，照 App 放開後的流程潤，每段輸出一行 JSON 字串
+            Task { @MainActor in
+                while let l = readLine() {
+                    let out = await Speakin.shared.runText(l)
+                    print(String(data: try! JSONEncoder().encode(out), encoding: .utf8)!); fflush(stdout)
+                }
+                Speakin.shared.shutdown(); exit(0)
+            }
+            return
+        }
         if args.contains("--asr") {   // Speakin --asr a.wav b.wav …
             var files = Array(args.drop { $0 != "--asr" }.dropFirst()), model: String?
             if let i = files.firstIndex(of: "--model"), i + 1 < files.count { model = files[i + 1]; files.removeSubrange(i...i + 1) }
@@ -356,6 +366,9 @@ enum SelfTest {
         check(TextFix.metaReply("我們先開會", "這是潤稿任務，我只整理逐字稿本身。\n我們先開會") && !TextFix.metaReply("潤稿任務要怎麼分", "潤稿任務要怎麼分？")
               && Polisher.stripTags("<全文>好</全文>") == "好", "擋模型講自己的工作、清全文標籤")
         check(Polisher.smoothRule != Polisher.rule && Polisher.smoothRule.contains("連接字"), "理順句子模式")
+        // 每個替換都要真的換到：原本的指令改了字，這裡會抓到新指令沒套上
+        check(!Polisher.smoothRule.contains("逐句整理") && Polisher.smoothRule.contains("7. 補充說清楚"), "理順模式放寬逐句整理")
+        check(["3. 改口", "5. 重複", "7. 聽錯", "濃縮成一句"].allSatisfy(Polisher.smoothTidyRule.contains) && !Polisher.smoothTidyRule.contains("改寫成你的說法"), "理順模式的全文整理")
         check(["LINE", "Orca", "Google Chrome", "文字編輯", "1Password", "Visual Studio Code"].map(Zone.of) == ["聊天", "程式", "瀏覽器", "文件", "其他", "程式"], "App 分區")
         check(pairs("用 view js 寫，部署到 cloud floor", "用 Vue.js 寫，部署到 Cloudflare") == ["view js>Vue.js", "cloud floor>Cloudflare"], "一次改兩處")
 
