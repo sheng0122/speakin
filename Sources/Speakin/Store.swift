@@ -449,3 +449,47 @@ final class DB {
         exec("COMMIT")
     }
 }
+
+
+/// 純中文的改動：程式分不出是聽錯的詞（豪哥→郝哥、金曜→金鑰）還是改內容（辦法選→辦法切），
+/// 也不知道詞的邊界（Mac 內建斷詞把金鑰、銷講、修平都切開），交給使用者選的潤稿工具看整句判斷。
+/// 學到的只當潤稿提示，不直接換字：中文的錯字本身常是真的詞（論文→潤稿），直接換會改壞
+extension Store {
+    nonisolated static let zhRule = """
+    使用者用語音輸入，貼上後自己改了幾個字。判斷這個改動是不是「語音辨識把一個詞聽成發音相近的另一個詞」，是的話找出那個詞。
+    - 是聽錯：輸出一行「聽錯的詞 → 正確的詞」。兩邊都要是完整的詞（人名、專有名詞、行話或一般詞），通常 2～6 個字，不要多帶前後的字（「這個時候豪哥說」改成「郝哥」→ 豪哥 → 郝哥）；聽錯的詞要照抄句子裡的寫法。
+    - 只學值得放進個人字典的詞：人名、專有名詞、產品名、公司或產業行話、技術用語。一般用語的同音字（一隻→一支、街道→接到、在→再），前後文就看得出來，不要學，輸出「一般字」。
+    - 不是聽錯：改內容、換說法、補字、刪字、發音不像，輸出「不是」。
+    只輸出那一行，不要解釋。
+    """
+
+    /// 回（聽錯的詞, 正確的詞）；不是聽錯、或回答不可信就回 nil
+    nonisolated static func parseZh(_ out: String, context: String) -> (String, String)? {
+        let line = out.split(separator: "\n").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        let parts = line.components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "「」\"'"))) }
+        guard parts.count == 2, case let (a, b) = (parts[0], parts[1]), (2...8).contains(b.count), !a.isEmpty, a != b,
+              context.contains(a), !a.contains(b), !b.contains(a), TextFix.soundsAlike(a, b) else { return nil }
+        return (a, b)
+    }
+
+    func learnChinese(_ pairs: [(String, String)], context: String) async -> [(wrong: String, right: String)] {
+        let zh = pairs.filter { !($0.0 + $0.1).contains(where: { $0.isASCII && $0.isLetter }) && $0.0 != $0.1 }
+        guard !zh.isEmpty, let m = Suggest.model() else { return [] }
+        var added: [(wrong: String, right: String)] = []
+        for (w, r) in zh.prefix(3) {
+            let ask = "<貼上的句子>\(context.suffix(300))</貼上的句子>\n<改動>\(w) → \(r)</改動>"
+            let out: String?
+            if m == "qwen" { out = await Speakin.shared.local.raw(ask, system: Self.zhRule, timeout: 60) }
+            else { let p = Polisher(); p.ruleOverride = Self.zhRule; out = await p.raw(ask, model: m, timeout: 60); p.kill() }
+            guard let (a, b) = out.flatMap({ Self.parseZh($0, context: context) }) else { continue }
+            if dict.contains(where: { $0.term != b && ($0.term == a || $0.heardAs.contains(a)) }) { continue }
+            if let i = dict.firstIndex(where: { $0.term == b }) {
+                if dict[i].heardAs.contains(a) { continue }
+                dict[i].heardAs.append(a)
+            } else { dict.append(DictEntry(term: b, heardAs: [a], auto: true)) }
+            added.append((a, b))
+        }
+        if !added.isEmpty { lastLearned = added }
+        return added
+    }
+}

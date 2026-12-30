@@ -35,9 +35,14 @@ enum TextFix {
     static func englishWord(_ w: String) -> Bool { words.contains(w.lowercased()) }
 
     /// 所有詞一次掃過去、長的先比：一條一條換的話，「Claude」會把已經對的「Claude Code」再換成「Claude Code Code」（#3）
+    /// 自動學到的純中文「常被聽成」只給潤稿當提示，不直接換（錯字本身常是真的詞）
+    static func autoZh(_ e: DictEntry, _ heard: String) -> Bool {
+        e.auto == true && !(e.term + heard).contains(where: { $0.isASCII && $0.isLetter })
+    }
+
     static func applyDict(_ s: String, _ dict: [DictEntry]) -> String {
         var to: [String: String] = [:]   // 小寫的寫法 → 正確寫法；同一個寫法先出現的算
-        for e in DictEntry.sane(dict) { for w in [e.term] + e.heardAs.filter({ !englishWord($0) }) where !w.isEmpty { to[w.lowercased()] = to[w.lowercased()] ?? e.term } }
+        for e in DictEntry.sane(dict) { for w in [e.term] + e.heardAs.filter({ !englishWord($0) && !autoZh(e, $0) }) where !w.isEmpty { to[w.lowercased()] = to[w.lowercased()] ?? e.term } }
         guard !to.isEmpty else { return s }
         let alts = to.keys.sorted { $0.count > $1.count }.map { w in
             let esc = NSRegularExpression.escapedPattern(for: w)

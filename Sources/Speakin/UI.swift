@@ -465,9 +465,11 @@ struct HistoryView: View {
         let p = zip(h.text, draft).prefix { $0 == $1 }.count
         let q = zip(h.text.dropFirst(p).reversed(), draft.dropFirst(p).reversed()).prefix { $0 == $1 }.count
         let pad = 20, a = Array(h.text), b = Array(draft)
-        let added = store.learn(TextFix.diffPairs(String(a[Swift.max(0, p - pad)..<Swift.min(a.count, a.count - q + pad)]),
-                                                  String(b[Swift.max(0, p - pad)..<Swift.min(b.count, b.count - q + pad)])))
+        let pairs = TextFix.diffPairs(String(a[Swift.max(0, p - pad)..<Swift.min(a.count, a.count - q + pad)]),
+                                      String(b[Swift.max(0, p - pad)..<Swift.min(b.count, b.count - q + pad)]))
+        let added = store.learn(pairs)
         if let i = store.history.firstIndex(where: { $0.id == h.id }) { store.history[i].text = draft }
+        Task { let zh = await store.learnChinese(pairs, context: h.text); if !zh.isEmpty { learned = "已加入字典：" + zh.map { "\($0.wrong) → \($0.right)" }.joined(separator: "、") } }
         guard !added.isEmpty else { editing = nil; return }
         learned = "已加入字典：" + added.map { "\($0.wrong) → \($0.right)" }.joined(separator: "、")
     }

@@ -225,6 +225,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if args.contains("--zhlearn") {   // 評測用：stdin 每行「句子<TAB>改前<TAB>改後」，印潤稿工具判斷的聽錯詞
+            Task { @MainActor in
+                guard let m = Suggest.model() else { print("沒有潤稿工具"); exit(1) }
+                while let l = readLine() {
+                    let f = l.components(separatedBy: "\t"); guard f.count == 3 else { continue }
+                    let p = Polisher(); p.ruleOverride = Store.zhRule
+                    let out = await p.raw("<貼上的句子>\(f[0])</貼上的句子>\n<改動>\(f[1]) → \(f[2])</改動>", model: m, timeout: 60); p.kill()
+                    print("\(f[1])→\(f[2])｜回：\(out ?? "nil")｜採用：\(out.flatMap { Store.parseZh($0, context: f[0]) }.map { "\($0.0)→\($0.1)" } ?? "不學")")
+                }
+                exit(0)
+            }
+            return
+        }
         if args.contains("--long") {   // 評測用：stdin 每行一段辨識原文，照 App 放開後的流程潤，每段輸出一行 JSON 字串
             Task { @MainActor in
                 while let l = readLine() {
@@ -350,6 +363,10 @@ enum SelfTest {
         check(!Store.looksLikeFix("90", "95") && !Store.looksLikeFix("三點", "四點") && Store.looksLikeFix("一定", "必定"), "只改數字不學")
         check(TextFix.looping("我們今天好的好的好的好的好的") && !TextFix.looping("哈哈哈大家好") && !TextFix.looping("對對對對")
               && TextFix.unloop("我們今天好的好的好的好的好的") == "我們今天好的", "辨識卡在重複")
+        check(Store.parseZh("豪哥 → 郝哥", context: "這個時候跟豪哥說").map { "\($0.0)>\($0.1)" } == "豪哥>郝哥" && Store.parseZh("不是", context: "x") == nil
+              && Store.parseZh("一般字", context: "x") == nil && Store.parseZh("答案 → 郝哥", context: "跟豪哥說") == nil
+              && TextFix.applyDict("跟豪哥說", [DictEntry(term: "郝哥", heardAs: ["豪哥"], auto: true)]) == "跟豪哥說"
+              && TextFix.applyDict("跟豪哥說", [DictEntry(term: "郝哥", heardAs: ["豪哥"])]) == "跟郝哥說", "中文學字：只收句子裡有的、發音像的詞；自動學的只當提示不直接換")
         do {   // 學字不存一小段字（用一份假字典，不動使用者的）
             var d = [DictEntry(term: "WebinarJam")]
             let got = Store.learn([("時候豪", "時候郝"), ("辦法選", "辦法切"), ("用克勞德的方式", "用Claude的方式"), ("web learn", "webniarjam")], into: &d)

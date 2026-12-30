@@ -488,10 +488,13 @@ import AVFoundation
             if !noTarget {
                 let learn: ([(String, String)]) -> Void = { [weak self] pairs in
                     guard let self else { return }
-                    let added = self.store.learn(pairs)
-                    guard !added.isEmpty else { return }
-                    self.log.line("學字｜" + added.map { "\($0.wrong)→\($0.right)" }.joined(separator: "、"))
-                    self.flash("已加入字典：" + added.map(\.right).joined(separator: "、"))
+                    let show = { (added: [(wrong: String, right: String)]) in
+                        guard !added.isEmpty else { return }
+                        self.log.line("學字｜" + added.map { "\($0.wrong)→\($0.right)" }.joined(separator: "、"))
+                        self.flash("已加入字典：" + added.map(\.right).joined(separator: "、"))
+                    }
+                    show(self.store.learn(pairs))
+                    Task { show(await self.store.learnChinese(pairs, context: text)) }   // 中文的要問潤稿工具，晚幾秒
                 }
                 let mark = SentLog.mark()   // 貼上前記下紀錄檔多長，之後只看新加的
                 Learner.watch(pasted: text, onBlind: { [weak self] in
