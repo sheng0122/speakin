@@ -367,8 +367,8 @@ enum SelfTest {
               && Polisher.stripTags("<全文>好</全文>") == "好", "擋模型講自己的工作、清全文標籤")
         check(Polisher.smoothRule != Polisher.rule && Polisher.smoothRule.contains("連接字"), "理順句子模式")
         // 每個替換都要真的換到：原本的指令改了字，這裡會抓到新指令沒套上
-        check(!Polisher.smoothRule.contains("逐句整理") && Polisher.smoothRule.contains("7. 補充說清楚"), "理順模式放寬逐句整理")
-        check(["3. 改口", "5. 重複", "7. 聽錯", "濃縮成一句"].allSatisfy(Polisher.smoothTidyRule.contains) && !Polisher.smoothTidyRule.contains("改寫成你的說法"), "理順模式的全文整理")
+        check(!Polisher.smoothRule.contains("逐句整理") && Polisher.smoothRule.contains("7. 補充說清楚") && Polisher.smoothRule.contains("8. 反覆修正"), "理順模式放寬逐句整理")
+        check(["3. 改口", "5. 重複", "7. 聽錯", "8. 講得沒條理", "濃縮成一句", "搬到一起除外"].allSatisfy(Polisher.smoothTidyRule.contains) && !Polisher.smoothTidyRule.contains("改寫成你的說法"), "理順模式的全文整理")
         check(["LINE", "Orca", "Google Chrome", "文字編輯", "1Password", "Visual Studio Code"].map(Zone.of) == ["聊天", "程式", "瀏覽器", "文件", "其他", "程式"], "App 分區")
         check(pairs("用 view js 寫，部署到 cloud floor", "用 Vue.js 寫，部署到 Cloudflare") == ["view js>Vue.js", "cloud floor>Cloudflare"], "一次改兩處")
 
@@ -440,6 +440,8 @@ enum SelfTest {
               && !Store.polishTerms([DictEntry(term: "claude", heardAs: ["Cloudflare"]), DictEntry(term: "Cloudflare", heardAs: [])], for: "cloudflare").contains("常被聽成"), "常被聽成是另一個字典詞時不換")
         check(TextFix.plausible("下班幫我買牛奶跟吐司喔吐司不用了家裡還有", "下班幫我買牛奶。")
               && !TextFix.plausible("下班幫我買牛奶跟吐司家裡還有一些蛋", "下班幫我買牛奶。"), "收回的話可以刪、一般的話不能刪")
+        check(TextFix.plausible("我在想這個登入頁的按鈕要用藍色還是就是用我們品牌的那個橘色好了然後按鈕上面的字寫立即登入嗯還是寫開始使用好像比較好開始使用好了然後下面那個忘記密碼的連結就先拿掉",
+                                "登入頁的按鈕用我們品牌的橘色，按鈕上的字寫「開始使用」，下面的忘記密碼連結先拿掉。"), "反覆修正後只留最後的說法，不被當成漏字")
         check(TextFix.space("Cloudflare 原始嘛aid one d1那邊有20%的人用Claude Code，第3點") == "Cloudflare 原始嘛 aid one d1 那邊有 20% 的人用 Claude Code，第 3 點"
               && TextFix.space("9:20 到 9:40，好。") == "9:20 到 9:40，好。", "中英之間補空白")
         let cases = [
