@@ -266,7 +266,9 @@ struct Settings: Codable, Equatable {
         dict.filter { !$0.dormant() }.sorted { $0.weight() > $1.weight() }.prefix(20).map(\.term).joined(separator: "、")
     }
 
-    /// 潤稿提示：這段話裡真的出現的詞，加上最常用的 5 個；字典再大，模型一次也只看到幾個
+    /// 潤稿提示：這段話裡真的出現的詞排前面，再給整本字典（最多 150 個）。
+    /// 2026-12-31 實測：原本只給出現的詞＋最常用 5 個，Gbrain 被聽成 jubran 時模型根本看不到 Gbrain；
+    /// 字典錯字 44 個修好 13～15 → 27～28，沒錯字的 60 筆亂改次數不變，每句都約 0.8 秒（eval/asr_audit）
     func polishTerms(for text: String) -> String { Self.polishTerms(dict, for: text) }
     nonisolated static func polishTerms(_ dict: [DictEntry], for text: String) -> String {
         let dict = DictEntry.sane(dict)
@@ -274,7 +276,7 @@ struct Settings: Codable, Equatable {
         let hit = dict.filter { e in ([e.term] + e.heardAs).contains { text.localizedCaseInsensitiveContains($0) } }
         var seen = Set<String>()
         // 連「常被聽成」一起給，模型才認得出沒被字典替換抓到的近似寫法
-        return (hit + live.prefix(5)).filter { seen.insert($0.term).inserted }
+        return (hit + live.prefix(150)).filter { seen.insert($0.term).inserted }
             .map { $0.heardAs.isEmpty ? $0.term : "\($0.term)（常被聽成 \($0.heardAs.joined(separator: "/"))）" }.joined(separator: "、")
     }
 

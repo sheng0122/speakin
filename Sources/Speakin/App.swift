@@ -302,7 +302,7 @@ enum SelfTest {
             many.append(DictEntry(term: "Zeabur"))
             let asr = Store.asrTerms(many).components(separatedBy: "、"), pol = Store.polishTerms(many, for: "我們部署到 zeabur 上").components(separatedBy: "、")
             check(asr.count == 20 && asr.first == "詞59", "辨識提示只送權重最高的 20 個")
-            check(pol.count == 6 && pol.first == "Zeabur", "潤稿只送這段出現的詞加最常用的 5 個")
+            check(pol.count == 61 && pol.first == "Zeabur", "潤稿送整本字典，這段出現的詞排第一")
             let oc = [DictEntry(term: "OpenCode", heardAs: ["歐噴扣", "open code"])]
             check(Store.polishTerms(oc, for: "我用歐噴扣").hasPrefix("OpenCode（常被聽成 歐噴扣/open code）"), "潤稿提示帶常被聽成")
             let h = HistoryItem(app: "Slack", raw: "我用歐噴扣寫", text: "我用歐噴扣寫", seconds: 1, latency: 0, session: nil, note: nil)
