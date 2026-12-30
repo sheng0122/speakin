@@ -350,6 +350,11 @@ enum SelfTest {
         check(!Store.looksLikeFix("90", "95") && !Store.looksLikeFix("三點", "四點") && Store.looksLikeFix("一定", "必定"), "只改數字不學")
         check(TextFix.looping("我們今天好的好的好的好的好的") && !TextFix.looping("哈哈哈大家好") && !TextFix.looping("對對對對")
               && TextFix.unloop("我們今天好的好的好的好的好的") == "我們今天好的", "辨識卡在重複")
+        do {   // 學字不存一小段字（用一份假字典，不動使用者的）
+            var d = [DictEntry(term: "WebinarJam")]
+            let got = Store.learn([("時候豪", "時候郝"), ("辦法選", "辦法切"), ("用克勞德的方式", "用Claude的方式"), ("web learn", "webniarjam")], into: &d)
+            check(got.map { "\($0.wrong)>\($0.right)" } == ["克勞德>Claude", "web learn>WebinarJam"] && d.count == 2 && Store.trimShared("的英專報的可以", "Agent的可以") == ("的英專報", "Agent"), "學字：純中文不自動加、切掉一樣的字、打錯的併到原本的詞")
+        }
         check(Store.looksLikeFix("電子房", "電子版") && Store.looksLikeFix("理由", "Leo") && !Store.looksLikeFix("這些字詞是", "是哪些場次"), "改寫句子不學")
         check(Store.looksLikeFix("有金曜", "有金鑰") && Store.looksLikeFix("growbot", "Grok Bot") && Store.looksLikeFix("candy", "Sandy") && Store.looksLikeFix("貝塔", "beta")
               && Store.looksLikeFix("諾訊", "Notion") && Store.looksLikeFix("雷蒙", "Raymond") && !Store.looksLikeFix("天語", "html")

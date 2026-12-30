@@ -222,18 +222,41 @@ struct Settings: Codable, Equatable {
 
     /// 學到的直接進字典，回傳這次新加的，給通知和「復原」用
     func learn(_ pairs: [(String, String)]) -> [(wrong: String, right: String)] {
+        var d = dict
+        let added = Self.learn(pairs, into: &d)
+        if !added.isEmpty { dict = d; lastLearned = added }
+        return added
+    }
+
+    nonisolated static func learn(_ pairs: [(String, String)], into dict: inout [DictEntry]) -> [(wrong: String, right: String)] {
         var added: [(wrong: String, right: String)] = []
-        for (w, r) in pairs where r.count >= 2 && w.lowercased() != r.lowercased() && Self.looksLikeFix(w, r) {
+        for (w0, r0) in pairs {
+            // 2026-12-31 使用者刪了好幾個誤存的詞，都是一小段字：
+            // 純中文的改動不自動加：只改一個字時前後的字會一起帶進來（時候豪→時候郝、辦法選→辦法切），跟人名（朱家紅→朱家泓）分不出來，交給智慧建議讓人確認
+            guard (w0 + r0).contains(where: { $0.isASCII && $0.isLetter }) else { continue }
+            // 英文跟中文混著改時，前後一樣的字切掉（的英專報的可以→Agent的可以 只學 的英專報→Agent）
+            let (w, r) = trimShared(w0, r0)
+            guard r.count >= 2, w.lowercased() != r.lowercased(), looksLikeFix(w, r) else { continue }
             // 這個錯字已經是別的詞的寫法（或常被聽成）：再學會讓同一個字指到兩個詞
             if dict.contains(where: { $0.term != r && ($0.term.lowercased() == w.lowercased() || $0.heardAs.contains(w)) }) { continue }
-            if let i = dict.firstIndex(where: { $0.term == r }) {
+            // 改的時候打錯（webniarjam），跟已有的詞只差一兩個字母：當成同一個詞，不另開
+            let near = dict.firstIndex { $0.term == r } ?? (r.count >= 5 ? dict.firstIndex { TextFix.editDistance(Array($0.term.lowercased()), Array(r.lowercased())) <= 2 } : nil)
+            if let i = near {
                 if dict[i].heardAs.contains(w) { continue }
                 dict[i].heardAs.append(w)
-            } else { dict.append(DictEntry(term: r, heardAs: [w], auto: true)) }
-            added.append((w, r))
+                added.append((w, dict[i].term))
+            } else { dict.append(DictEntry(term: r, heardAs: [w], auto: true)); added.append((w, r)) }
         }
-        if !added.isEmpty { lastLearned = added }
         return added
+    }
+
+    /// 去掉兩邊頭尾一樣的字，但不切到英文字中間
+    nonisolated static func trimShared(_ w: String, _ r: String) -> (String, String) {
+        var a = Array(w), b = Array(r)
+        let edge: (Character) -> Bool = { !($0.isASCII && ($0.isLetter || $0.isNumber)) }   // 中文、標點、空白可以切，英文字母不切
+        while a.count > 1, b.count > 1, a[0] == b[0], edge(a[0]) { a.removeFirst(); b.removeFirst() }
+        while a.count > 1, b.count > 1, a.last == b.last, edge(a.last!) { a.removeLast(); b.removeLast() }
+        return (String(a).trimmingCharacters(in: .whitespaces), String(b).trimmingCharacters(in: .whitespaces))
     }
 
     /// 純中文的改動多半是改寫句子，不是聽錯字：要長度一樣、只差一半以內的字才算（電子房→電子版）
