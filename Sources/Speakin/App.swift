@@ -363,13 +363,13 @@ enum SelfTest {
         check(!Store.looksLikeFix("90", "95") && !Store.looksLikeFix("三點", "四點") && Store.looksLikeFix("一定", "必定"), "只改數字不學")
         check(TextFix.looping("我們今天好的好的好的好的好的") && !TextFix.looping("哈哈哈大家好") && !TextFix.looping("對對對對")
               && TextFix.unloop("我們今天好的好的好的好的好的") == "我們今天好的", "辨識卡在重複")
-        check(Store.parseZh("豪哥 → 郝哥", context: "這個時候跟豪哥說").map { "\($0.0)>\($0.1)" } == "豪哥>郝哥" && Store.parseZh("不是", context: "x") == nil
-              && Store.parseZh("一般字", context: "x") == nil && Store.parseZh("答案 → 郝哥", context: "跟豪哥說") == nil
-              && TextFix.applyDict("跟豪哥說", [DictEntry(term: "郝哥", heardAs: ["豪哥"], auto: true)]) == "跟豪哥說"
-              && TextFix.applyDict("跟豪哥說", [DictEntry(term: "郝哥", heardAs: ["豪哥"])]) == "跟郝哥說", "中文學字：只收句子裡有的、發音像的詞；自動學的只當提示不直接換")
+        check(Store.parseZh("小汪 → 小王", context: "這個時候跟小汪說").map { "\($0.0)>\($0.1)" } == "小汪>小王" && Store.parseZh("不是", context: "x") == nil
+              && Store.parseZh("一般字", context: "x") == nil && Store.parseZh("答案 → 小王", context: "跟小汪說") == nil
+              && TextFix.applyDict("跟小汪說", [DictEntry(term: "小王", heardAs: ["小汪"], auto: true)]) == "跟小汪說"
+              && TextFix.applyDict("跟小汪說", [DictEntry(term: "小王", heardAs: ["小汪"])]) == "跟小王說", "中文學字：只收句子裡有的、發音像的詞；自動學的只當提示不直接換")
         do {   // 學字不存一小段字（用一份假字典，不動使用者的）
             var d = [DictEntry(term: "WebinarJam")]
-            let got = Store.learn([("時候豪", "時候郝"), ("辦法選", "辦法切"), ("用克勞德的方式", "用Claude的方式"), ("web learn", "webniarjam")], into: &d)
+            let got = Store.learn([("時候王", "時候汪"), ("辦法選", "辦法切"), ("用克勞德的方式", "用Claude的方式"), ("web learn", "webniarjam")], into: &d)
             check(got.map { "\($0.wrong)>\($0.right)" } == ["克勞德>Claude", "web learn>WebinarJam"] && d.count == 2 && Store.trimShared("的英專報的可以", "Agent的可以") == ("的英專報", "Agent"), "學字：純中文不自動加、切掉一樣的字、打錯的併到原本的詞")
         }
         check(Store.looksLikeFix("電子房", "電子版") && Store.looksLikeFix("理由", "Leo") && !Store.looksLikeFix("這些字詞是", "是哪些場次"), "改寫句子不學")
